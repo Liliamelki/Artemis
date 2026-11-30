@@ -1,30 +1,29 @@
 
 import { Link } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-
+import { useResponsive } from '@/hooks/use-responsive';
 import { useAppTheme } from '@/contexts/theme-context';
+import { ScreenContainer } from '@/components/layout/screen-container';
 
 export default function HomeScreen() {
   const { colors } = useAppTheme();
+  const responsive = useResponsive();
 
   return (
-    <SafeAreaView
-      style={[
-        styles.container,
-        { backgroundColor: colors.background },
-      ]}
+    <ScreenContainer
+      scrollable
+      contentStyle={{
+        paddingTop: responsive.isShort ? 12 : 18,
+        paddingBottom: 40,
+        gap: responsive.sectionGap,
+      }}
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+
         {/* En-tête */}
         <View style={styles.header}>
           <View>
@@ -57,7 +56,16 @@ export default function HomeScreen() {
 
         {/* Cercle du cycle */}
         <View style={styles.cycleSection}>
-          <View style={styles.cycleCircle}>
+          <View
+            style={[
+              styles.cycleCircle,
+              {
+                maxWidth: responsive.isShort
+                  ? 270
+                  : responsive.cycleCircleMaxSize,
+              },
+            ]}
+          >
             <View style={styles.innerRing}>
               <View style={styles.cycleCenter}>
                 <Text style={styles.bilanTitle}>Bilan</Text>
@@ -160,21 +168,11 @@ export default function HomeScreen() {
             </Pressable>
           </Link>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: 40,
-    gap: 28,
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
