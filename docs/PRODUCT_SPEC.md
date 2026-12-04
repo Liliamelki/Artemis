@@ -28,7 +28,26 @@ Exigences confirmées :
 
 Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités techniques et de sécurité de son intégration ne sont pas détaillées par les exigences fournies.
 
-À CONFIRMER : champs modifiables du profil au-delà du nom et de l'âge; définition des « unités » disponibles; options de thème au-delà de celles déjà visibles dans le prototype; comportement exact de la session persistante; parcours et règles de la suppression sécurisée (confirmation, réauthentification, délai et traitement des sauvegardes); exigences de récupération si l'adresse courriel n'est pas confirmée.
+### Suppression de compte
+
+- La suppression est immédiate, sans possibilité d'annulation, après que l'utilisatrice a saisi exactement `SUPPRIMER MON COMPTE`. Le mot de passe n'est pas demandé systématiquement; une vérification supplémentaire est effectuée si nécessaire.
+- Dès confirmation, déconnecter l'utilisatrice, effacer le cache local et bloquer tout accès au compte et à ses données.
+- Le serveur supprime les données du compte et le compte Supabase Auth. Si une étape échoue, conserver l'état « en cours », maintenir l'accès bloqué et réessayer jusqu'à la suppression complète.
+- Afficher la réussite et envoyer un courriel de confirmation uniquement après la suppression complète des données et du compte Auth.
+- Les sauvegardes ont un objectif de rétention de 30 jours, à vérifier selon l'offre et la configuration Supabase retenues; leur purge immédiate n'est pas requise. Une restauration ne doit pas rétablir les comptes supprimés.
+- Réduire les journaux techniques au minimum, exclure toute donnée personnelle ou de santé et limiter leur rétention à 30 jours maximum.
+- Supprimer les données de recherche identifiables lors du retrait du consentement ou de la suppression du compte. Les agrégats irréversiblement anonymisés peuvent être conservés.
+
+À CONFIRMER : champs modifiables du profil au-delà du nom et de l'âge; définition des « unités » disponibles; options de thème au-delà de celles déjà visibles dans le prototype; comportement exact de la session persistante; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée.
+
+### Conservation, cache local et export
+
+- Les comptes inactifs et leurs données sont conservés indéfiniment; l'inactivité seule ne déclenche pas une suppression.
+- Le cache local conserve les préférences de l'application. Les catalogues partagés sont actualisés régulièrement; la bibliothèque éducative est mise en cache temporairement.
+- Les données personnelles peuvent être mises en cache temporairement pour les besoins de l'application, mais doivent être protégées contre tout accès non autorisé. À la déconnexion, effacer le cache personnel et les jetons de session; conserver les préférences de l'application.
+- L'export des données n'est pas inclus au lancement de la V1; son étude et sa réalisation sont reportées après le lancement.
+
+À CONFIRMER : durées exactes et règles d'expiration des caches temporaires; mécanisme de protection du cache personnel et actualité attendue des catalogues.
 
 ## Fonctions produit et état actuel du dépôt
 
@@ -71,17 +90,25 @@ Les paramètres comportent deux espaces distincts :
 ## Bilan quotidien — exigences V1
 
 - Un seul bilan par jour; il peut être modifié et complété progressivement.
-- La saisie rétroactive est possible.
+- La saisie et les corrections rétroactives sont possibles sans limite de profondeur dans l'historique.
+- Aucun bouton ne permet de supprimer complètement un bilan quotidien. L'utilisatrice peut modifier ou vider chaque réponse individuellement; cela ne supprime ni ne modifie les autres données de la journée.
+- Toute modification d'une réponse déclenche automatiquement le recalcul des données dérivées qui en dépendent.
+- Avant d'appliquer une correction dont l'impact réel, direct ou indirect, peut modifier une période menstruelle, les limites d'un cycle ou les phases, demander confirmation à l'utilisatrice et lui expliquer les conséquences possibles. Une correction sans impact sur ces calculs ne demande pas de confirmation; après confirmation, recalculer automatiquement les données dérivées concernées.
+- L'état de la section symptômes doit distinguer une section explicitement complétée sans symptôme sélectionné d'une section non remplie. La première compte comme une section renseignée sans symptôme; la seconde reste inconnue.
+- Les bilans quotidiens utilisent une date calendaire locale qui reste fixe lorsqu'une utilisatrice voyage; cette date métier n'est pas convertie comme un horodatage UTC. Les calculs du cycle utilisent ces dates locales.
+- Une nouvelle saisie quotidienne propose par défaut la date locale actuelle du téléphone; l'utilisatrice peut la modifier pour enregistrer une donnée rétrospective.
+- Les timestamps techniques de création, de dernière modification et de synchronisation sont stockés en UTC. Après modification ou effacement individuel d'une réponse, conserver le timestamp de dernière modification, mais ne pas garder les anciennes valeurs effacées dans un historique de versions.
 - Sommeil : enregistrer la durée uniquement.
 - Humeur : proposer cinq niveaux.
 - Stress et énergie : proposer trois niveaux chacun.
 - Les symptômes proviennent d'un catalogue prédéfini Artemis. Plusieurs symptômes peuvent être sélectionnés pour une même journée.
+- Le catalogue distingue « Changements d'appétit », « Envies alimentaires » et « Perte d'appétit » comme trois symptômes distincts.
 - Chaque symptôme enregistré doit avoir une intensité : légère, modérée ou forte.
 - Les symptômes liés au sport et à la récupération appartiennent au même catalogue.
 - Les symptômes favoris sont personnalisables. Retirer un symptôme des favoris ne supprime pas son historique.
-- Toute donnée non renseignée reste inconnue; ne pas lui attribuer de valeur ni l'interpréter comme une absence. Exception pour le saignement : un bilan enregistré sans « Règles » ni « Spotting » signale l'absence de saignement; sans bilan enregistré, l'état reste inconnu (voir « Suivi du cycle »).
+- Toute donnée non renseignée reste inconnue; ne pas lui attribuer de valeur ni l'interpréter comme une absence. Pour les règles, l'absence d'une entrée « Règles » signifie qu'aucun flux menstruel n'a été déclaré ce jour-là, même sans bilan quotidien; cela ne permet pas de conclure à une absence physiologique de tout saignement, et un spotting peut être enregistré séparément (voir « Suivi du cycle »). Les autres champs sans bilan restent inconnus.
 
-À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; unité et précision de la durée du sommeil; contenu, catégories et évolution du catalogue de symptômes; représentation d'une journée où aucun symptôme n'est sélectionné; règles de fuseau horaire et date de rattachement du bilan.
+À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; unité et précision de la durée du sommeil; contenu, catégories et évolution du catalogue de symptômes; représentation d'une journée où aucun symptôme n'est sélectionné; cas limites de calendrier et fuseaux horaires applicables aux événements horodatés ou importés. La date locale du bilan et sa valeur par défaut sont définies ci-dessus.
 
 ## Journal personnel — exigences V1
 
@@ -89,14 +116,14 @@ Les paramètres comportent deux espaces distincts :
 - Chaque entrée est du texte libre, sans titre ni catégorie.
 - Une utilisatrice peut consulter, modifier et supprimer ses entrées.
 - Chaque entrée appartient exclusivement à l'utilisatrice qui l'a créée; une utilisatrice ne peut consulter ou modifier les entrées d'une autre.
-- Le contenu du journal est exclu des statistiques, recommandations et analyses, automatiques ou manuelles (voir aussi « Statistiques et recommandations individuelles »).
+- Le texte libre du journal personnel est entièrement exclu de tout calcul et de toute statistique, y compris recommandations, résumés et données dérivées; seuls les bilans et autres données structurés prévus pour ces traitements peuvent les alimenter.
 - Aucune analyse par IA du journal en V1.
 
 ### Évolution envisagée pour V2
 
 Prévoir une architecture qui pourra accueillir éventuellement des photos et des catégories en V2. Ces fonctions ne font pas partie du périmètre V1.
 
-À CONFIRMER : longueur maximale et éventuelles règles de conservation du texte; exigences de suppression définitive, y compris à la suppression du compte et dans les sauvegardes; caractéristiques et limites éventuelles des photos en V2; forme et gestion des catégories en V2.
+À CONFIRMER : longueur maximale et éventuelles règles de conservation du texte; modalités de suppression définitive d'une entrée individuelle et leur articulation avec la rétention normale des sauvegardes (la suppression du compte suit les règles dédiées ci-dessus); caractéristiques et limites éventuelles des photos en V2; forme et gestion des catégories en V2.
 
 ## Activités sportives — exigences V1
 
@@ -128,12 +155,18 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 
 ### Saisie des saignements
 
-- L'utilisatrice peut enregistrer, modifier et supprimer des périodes, y compris rétroactivement.
+- L'utilisatrice peut ajouter, modifier et corriger ses bilans quotidiens, y compris pour des dates historiques; les bilans quotidiens sont la source de vérité des données de saignement.
+- Le cycle commence au premier jour de véritable flux menstruel enregistré comme « Règles », jamais au spotting qui le précède.
+- Artemis déduit automatiquement les périodes à partir des déclarations de règles et les recalcule après chaque correction rétroactive des données de saignement, y compris pour les périodes déjà clôturées. Ces corrections recalculent également les phases, statistiques et prévisions qui en dépendent. Les utilisatrices ne créent, ne modifient et ne suppriment pas les périodes manuellement.
+- Une période peut rester ouverte malgré plusieurs jours sans flux déclaré. La règle des 7 jours porte sur les jours sans entrée « Règles »; une entrée « Spotting » ne l'interrompt pas. Si les règles sont de nouveau déclarées au plus 7 jours calendaires après le dernier jour de règles déclaré, la reprise appartient à la même période : par exemple, après un dernier jour déclaré le 1er décembre, une reprise le 8 décembre reste dans la même période. Une reprise le 9 décembre démarre une nouvelle période. La date de fin correspond au dernier jour de règles déclaré. Cette règle est une convention de regroupement des données, pas une conclusion médicale.
+- L'intervalle sans enregistrement ainsi regroupé reste dans la période et reçoit un indicateur discret dans le calendrier.
+- Le début du cycle, la durée de l'épisode de saignement, la durée des règles et les bornes de la période sont des notions distinctes : le cycle commence au premier jour de véritable flux; le spotting adjacent appartient au même épisode de saignement; la date de fin de période correspond au dernier jour de règles déclaré. Le spotting qui précède directement le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles. **À sonder auprès des utilisatrices — convention V1 provisoire.** La mesure technique de la durée de l'épisode et les autres effets du spotting adjacent après le flux sur les bornes de période restent à confirmer.
 - L'intensité des règles est renseignée au jour le jour avec trois valeurs : légère, moyenne ou abondante.
-- Les règles et le spotting sont deux types distincts de saignement. Le spotting ne démarre pas un cycle.
+- Les règles et le spotting sont deux types distincts de saignement, enregistrés séparément. Un spotting isolé ne démarre pas une période et ne compte pas comme premier jour de règles. Un spotting directement adjacent aux règles (juste avant ou juste après, sans journée intermédiaire) appartient au même épisode de saignement. Le spotting qui précède le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles; il compte dans la durée de l'épisode de saignement. **À sonder auprès des utilisatrices — convention V1 provisoire.** Un spotting après le flux reste une entrée distincte et ne compte pas comme jour de règles dans les statistiques. Un spotting séparé du flux par au moins un jour sans règles déclarées constitue un épisode distinct. Le spotting doit rester identifiable afin de distinguer les cas isolés, adjacents et distincts; il ne démarre pas à lui seul un cycle.
 - Dans le bilan quotidien, les choix proposés sont « Règles » et « Spotting ».
-- Si un bilan quotidien est enregistré sans aucun de ces choix, cela signifie qu'aucun saignement n'a été signalé ce jour-là.
-- En l'absence de bilan quotidien, l'état du saignement est inconnu; ne pas l'interpréter comme une absence de saignement.
+- Sans entrée « Règles », le jour est considéré sans règles déclarées, même en l'absence de bilan quotidien. Cela ne signifie pas qu'aucun spotting ni autre saignement n'a été déclaré séparément, ni ne constitue une conclusion physiologique. L'absence de bilan laisse les autres données quotidiennes inconnues.
+
+À CONFIRMER : représentation physique des périodes déduites et des intervalles regroupés; emplacement physique de l'intensité quotidienne des règles (`daily_logs` ou relation `period_days`); détails techniques du recalcul rétroactif et des dépendances entre périodes, phases, statistiques et prévisions; cas limites calendaires du calcul sur dates locales et traitement des événements horodatés; traduction technique de la durée de l'épisode, distincte de la durée des règles, et effet du spotting adjacent après le flux sur les bornes restantes de période; périmètre et définition des statistiques de spotting.
 
 ### Phases et estimations
 
@@ -141,6 +174,7 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Les estimations s'appuient sur l'historique personnel disponible; ne pas appliquer un cycle universel de 28 jours.
 - Les prédictions affichent leur incertitude et ne doivent pas être présentées comme certaines.
 - La fenêtre fertile et l'ovulation sont des estimations, jamais garanties et jamais présentées comme méthode contraceptive.
+- Toute date ou position d'ovulation calculée reste une estimation; le moment du spotting dans le cycle doit être présenté au regard de cette incertitude, sans le traiter comme une preuve d'ovulation.
 - La saisie d'une ovulation confirmée n'est pas incluse en V1.
 
 ### Représentation visuelle
@@ -150,13 +184,46 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 
 ## Statistiques et recommandations individuelles — exigences V1
 
+### Organisation de la page Statistiques V1
+
+La page comporte un tableau de bord **Vue d'ensemble**, puis quatre sections : **Cycle**, **Symptômes**, **Bien-être** et **Sport**. La Vue d'ensemble synthétise les indicateurs disponibles : durée moyenne des derniers cycles, symptômes les plus fréquents, tendance de bien-être disponible (sommeil, humeur ou énergie), résumé de l'activité sportive et observation personnalisée pertinente. Chaque élément repose sur l'historique réellement disponible; ne pas inventer ni extrapoler des données. Omettre un élément insuffisamment étayé et expliquer pourquoi.
+
+Chacune des quatre sections Cycle, Symptômes, Bien-être et Sport comprend deux sous-parties, dans cet ordre :
+
+1. **Comprendre ma situation** : présenter les moyennes, répartitions, comparaisons entre phases et observations personnalisées pertinentes pour les indicateurs de la section.
+2. **Voir mon évolution** : présenter des graphiques historiques interactifs; le filtre « tout l'historique » couvre toute la période d'utilisation de l'application, selon les données disponibles et les règles propres aux indicateurs.
+
+Chaque sous-partie n'affiche que les indicateurs, graphiques et observations pertinents selon les règles de quantité et de qualité des données ci-dessous. Lorsqu'un élément ne peut pas être affiché faute de données suffisantes, l'expliquer à l'utilisatrice.
+
 ### Visualisations et comparaisons
 
 - Afficher des courbes pour le sommeil, l'humeur, le stress et l'énergie.
+- Pour le sommeil, l'humeur, le stress et l'énergie, afficher les moyennes et leur évolution dans le temps; comparer ces indicateurs entre les phases du cycle lorsque les données le permettent. Inclure ces tendances dans les résumés personnalisés prudents, selon les données disponibles, et expliquer lorsque les données ne suffisent pas.
+- Statistiques sportives V1 : nombre d'entraînements, durée totale et durée moyenne; répartition par sport et par intensité; comparaison par phase du cycle de la fréquence des entraînements (nombre de séances) et de leur durée.
+- Les résumés sportifs personnalisés décrivent les tendances observées sans en inventer la causalité. N'afficher statistiques, comparaisons ou résumés que lorsque les données satisfont les seuils de suffisance applicables; signaler lorsque les données sont limitées ou insuffisantes.
 - Afficher des graphiques de répartition des symptômes et des sports.
+- Ajouter des graphiques d'évolution consultables sur tout l'historique : les données liées au cycle et les symptômes évoluent par cycle; le sport et le bien-être évoluent par semaine ou par mois, et par cycle lorsque cela est pertinent. Prévoir un graphique distinct pour chaque indicateur.
+- Utiliser des courbes pour les évolutions temporelles et des histogrammes pour les quantités. Harmoniser les couleurs des graphiques avec celles des phases du cycle.
+- Les graphiques sont interactifs : toucher un point ou une période affiche les détails disponibles pour les données correspondantes. Ne jamais convertir une donnée manquante en zéro; préserver les lacunes et expliquer lorsque les données sont insuffisantes pour afficher une évolution.
+- Rendre les graphiques accessibles avec leurs valeurs, légendes et libellés; l'information ne doit jamais dépendre uniquement des couleurs. Garder l'interface épurée, espacer les graphiques et les présenter dans une page à défilement vertical.
+- Tout changement effectivement enregistré dans les données sources qui affecte un indicateur déclenche l'actualisation automatique des graphiques, statistiques et résumés personnalisés concernés; une donnée manquante ne devient jamais zéro.
 - Permettre les comparaisons entre phases du cycle et entre cycles.
-- Proposer les filtres de période suivants : 1, 3, 6 ou 12 mois, ainsi que tout l'historique.
+- Proposer dans chacune des cinq sections les filtres temporels suivants : 1 mois, 3 mois, 6 mois, 12 mois et tout l'historique. La période sélectionnée par défaut est 3 mois.
 - Présenter un résumé hebdomadaire dans l'application.
+- Cette règle de disponibilité s'applique à toutes les statistiques personnalisées : cycle, spotting, symptômes, sommeil, humeur, stress, énergie et sport. À partir de 2 cycles documentés, afficher les statistiques disponibles avec un avertissement sur le nombre encore limité de cycles. Avec moins de 2 cycles documentés, ne pas afficher de moyennes personnalisées.
+- Chaque indicateur doit également satisfaire son propre minimum de données pertinentes. Deux cycles documentés ne garantissent donc pas à eux seuls qu'une statistique soit suffisamment étayée. Lorsqu'une statistique n'est pas disponible faute de données suffisantes, l'expliquer clairement à l'utilisatrice.
+- Pour les statistiques de symptômes, compter uniquement les jours où la section symptômes du bilan est renseignée; une section explicitement complétée sans symptôme sélectionné compte aussi, tandis qu'une section non remplie reste inconnue et ne compte pas. De 0 à 4 jours renseignés, ne montrer aucune statistique personnalisée de symptômes; de 5 à 29 jours, afficher les statistiques avec un avertissement de données limitées; à partir de 30 jours, les afficher sans avertissement de faible quantité de journées renseignées. Ces seuils sont des règles produit et ne garantissent pas une fiabilité médicale ou statistique. Ils s'appliquent à la quantité de données de symptômes et ne lèvent pas la règle générale interdisant les moyennes personnalisées avec moins de 2 cycles documentés; l'avertissement sur le nombre de cycles, s'il s'applique, reste distinct.
+- Pour chaque symptôme, afficher sa fréquence, mesurée par le nombre de jours où il est déclaré, ainsi que son intensité moyenne. Calculer cette moyenne uniquement avec les intensités effectivement enregistrées les jours où ce symptôme est présent; ne pas assimiler l'absence du symptôme ou une intensité non renseignée à une intensité nulle.
+- Comparer, pour chaque symptôme, sa fréquence et son intensité moyenne entre les phases du cycle; indiquer dans quelles phases il est le plus fréquent et le plus intense. Présenter ces tendances comme des constats personnels explicables à partir des bilans et de l'historique disponibles. Ne pas les présenter comme des diagnostics, comme la preuve d'une cause hormonale ou comme la preuve que le symptôme est médicalement normal. Ne pas afficher une comparaison par phase lorsque les données pertinentes sont insuffisantes; en expliquer la raison.
+- Pour le spotting, afficher comme statistiques V1 le nombre moyen de jours de spotting par cycle, son évolution au fil des cycles et le nombre de cycles pris en compte. Tenir compte du moment où le spotting survient dans le cycle. Les épisodes qui ne peuvent pas être associés à un cycle restent visibles dans l'historique, mais sont exclus de la moyenne; ne pas leur attribuer un cycle par supposition.
+- Toute correction rétroactive d'une donnée de spotting déclenche le recalcul des statistiques et des indications associées.
+
+### Résumés personnalisés en langage naturel
+
+- Fournir des résumés personnalisés des statistiques de symptômes, de bien-être (sommeil, humeur, stress et énergie) et de sport.
+- Décrire uniquement les tendances réellement observées et indiquer clairement la période et les données prises en compte. Les formulations doivent rester prudentes et explicables, sans inventer de causalité ni poser de diagnostic.
+- Ne pas afficher de résumé lorsque les données pertinentes sont insuffisantes au regard des règles de disponibilité propres aux indicateurs; expliquer cette insuffisance.
+- Toute modification pertinente des données utilisées déclenche l'actualisation automatique des statistiques et des résumés associés. Le texte libre du journal personnel n'est utilisé dans aucun calcul ni aucune statistique.
 
 ### Recommandations
 
@@ -164,9 +231,23 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Chaque recommandation présente les données qui la justifient ainsi que le nombre d'observations utilisées.
 - Ne formuler aucune causalité, aucun diagnostic ni aucune généralisation.
 - Si les données sont insuffisantes, ne présenter aucune recommandation et expliquer à l'utilisatrice pourquoi.
+- Pour le spotting, fournir une indication strictement informative parmi « habituel », « à surveiller » ou « avis médical », accompagnée d'une explication compréhensible et de références fiables. Signaler explicitement quand les données sont insuffisantes pour produire cette indication; ne pas inventer de seuil ni présenter l'indication comme un diagnostic.
+- Les critères qui déterminent ces indications et leurs seuils cliniques éventuels restent provisoires jusqu'à leur validation par un médecin. La position du spotting dans le cycle s'appuie sur les dates/cycle estimés disponibles; l'ovulation calculée reste une estimation.
 - Respecter l'exclusion du contenu du journal définie dans « Journal personnel ».
 
-À CONFIRMER : définition du cycle et des phases utilisée pour les comparaisons; calcul des répartitions et gestion des données manquantes; règles, périmètre et validation des tests des recommandations; seuil minimal et critères de suffisance des observations; présentation des données justificatives; contenu et période de référence du résumé hebdomadaire; limites calendaires des filtres.
+#### Suggestions Sport V1
+
+- Organiser les suggestions sportives en cinq catégories :
+  1. **Adaptation au cycle** — priorité 1.
+  2. **Progression** — priorité 2.
+  3. **Récupération**.
+  4. **Régularité**.
+  5. **Diversité** — à proposer uniquement lorsque la suggestion est soutenue par des études scientifiques crédibles.
+- Pour toute suggestion fondée sur des données scientifiques, rendre la source consultable avec son titre, ses auteurs, son année et un lien; expliquer les résultats pertinents et les limites de la source.
+- Distinguer clairement les éléments issus de preuves scientifiques des tendances personnelles observées dans les données de l'utilisatrice. Ne pas présenter de causalité qui n'est pas démontrée.
+- Les suggestions sont dynamiques et ne sont affichées que lorsqu'elles sont pertinentes et suffisamment fondées. En afficher une seule à la fois; n'en afficher aucune si les données ou les preuves sont insuffisantes.
+
+À CONFIRMER : définition du cycle et des phases utilisée pour les comparaisons; minimum de données nécessaires par phase pour comparer la fréquence et l'intensité des symptômes; calcul des répartitions et gestion des données manquantes; méthode de calcul/présentation de l'intensité moyenne à partir des intensités enregistrées; règles, périmètre et validation des tests des recommandations; méthode d'association des épisodes de spotting à un cycle et calcul de la moyenne; minimum de données pertinentes propre à chaque indicateur autre que les seuils produit des statistiques de symptômes, et méthode pour déterminer la disponibilité des statistiques; critères médicaux et seuils éventuels des indications « habituel », « à surveiller » et « avis médical », à valider par un médecin, ainsi que les références fiables retenues; présentation des données justificatives et du message lorsque les données sont insuffisantes; contenu et période de référence du résumé hebdomadaire; limites calendaires des filtres.
 
 ## Notifications — exigences V1
 
@@ -208,8 +289,8 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Politique de fonctionnement hors ligne, synchronisation et comportement en cas de perte de connexion, dans une approche cloud-first.
 - Données de profil exactes et choix proposés pour les unités.
 - Portée et contenu du tutoriel facultatif.
-- Région Supabase, schéma de données, contrôle d'accès, rétention, export et suppression effective des données et sauvegardes.
-- Détails opérationnels du parcours de suppression sécurisée.
+- Région Supabase, schéma de données, contrôle d'accès, rétention générale et mécanisme technique garantissant qu'une restauration ne rétablit pas les comptes supprimés. L'objectif de 30 jours de rétention des sauvegardes doit être vérifié avec Supabase.
+- Détails d'implémentation du parcours de suppression sécurisée, notamment le suivi « en cours », les nouvelles tentatives et les conditions de vérification supplémentaire.
 - Sources, périmètre et validation du contenu éducatif, notamment nutritionnel.
 - Rôle à long terme du web, du backend FastAPI et de `training_tracker`.
 
