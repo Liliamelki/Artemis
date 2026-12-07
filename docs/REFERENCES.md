@@ -2,6 +2,14 @@
 
 Ce document recense les publications examinées pour éclairer les décisions de suivi des saignements et des cycles consignées dans [`DECISIONS.md`](DECISIONS.md). Les conclusions ci-dessous résument la portée des sources; elles ne remplacent pas les décisions produit validées. En particulier, une convention de regroupement adoptée par Artemis n’est pas présentée comme une définition médicale.
 
+## Politique d'évaluation et de maintenance scientifique
+
+Pour les contenus et recommandations d'Artemis, privilégier les recommandations ou consensus d'organismes reconnus et les revues systématiques/méta-analyses de qualité, puis les études primaires pertinentes et robustes. Les autres sources servent de contexte et ne doivent pas être présentées comme équivalentes. Le rang seul ne suffit pas : examiner la méthodologie, les biais, la taille et la représentativité des échantillons, la cohérence et la précision des résultats, l'applicabilité à la population visée, l'actualité, et les conflits d'intérêts/financement lorsqu'ils sont documentés.
+
+Documenter pour chaque source sa référence, son type, sa date, la population et la méthode pertinentes, les résultats utilisés, les limites et son lien avec la décision produit. Signaler les résultats contradictoires et expliquer leur contexte sans en sélectionner arbitrairement un. Si les données ou preuves ne permettent pas une recommandation personnalisée suffisamment étayée, ne pas en formuler. Une association ne constitue pas une preuve de causalité; une convention produit ne constitue pas une norme médicale.
+
+Réviser les contenus scientifiques au moins une fois par an, vérifier les corrections et rétractations des publications citées, et afficher la date de dernière révision scientifique. La personne responsable, le registre de suivi, les outils de vérification et l'emplacement d'affichage de cette date sont **À CONFIRMER**. La présente section fixe une politique de documentation; elle ne certifie pas que la revue annuelle ou une vérification de rétractation ait déjà eu lieu.
+
 ## Définition des saignements et du spotting
 
 ### FIGO (2023)

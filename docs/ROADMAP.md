@@ -2,6 +2,27 @@
 
 Cette feuille de route ordonne les travaux selon leurs dépendances. Elle ne fixe ni dates ni estimations de durée. Les détails produit et techniques encore ouverts restent indiqués **À CONFIRMER**.
 
+## Portes de progression V1
+
+### Avant le début du développement
+
+- Le développement de l'interface, de la navigation et de la logique métier isolée peut commencer avec des données synthétiques, sans dépendre des décisions de production.
+- Avant toute persistance de données personnelles ou sensibles, arrêter le schéma minimal, les relations et identifiants, les politiques `GRANT`/RLS par table, les services serveur privilégiés, et l'isolation des environnements. Utiliser uniquement des données synthétiques hors production.
+- Ne pas brancher de clients ou opérations sensibles à Supabase tant que les règles d'accès, de suppression et de gestion des secrets n'ont pas été définies et testées.
+
+### Avant chaque fonctionnalité
+
+- **Compte et stockage personnel :** modèle Auth/profil, RLS et grants, cache isolé, suppression complète, reprise idempotente et révocation des sessions doivent être conçus avant les parcours de production.
+- **Cycle et spotting :** relations/date, règles de calcul et gestion des historiques insuffisants doivent être spécifiées; masquer les sorties dont les seuils ou critères médicaux ne sont pas validés.
+- **Sport :** valider un prototype de compatibilité HealthKit/Health Connect, le mappage, les permissions, la déduplication et le marqueur anti-réimport avant d'activer l'import automatique.
+- **Statistiques et recommandations :** définir les minima et tests par indicateur; ne livrer aucune sortie sans suffisance vérifiée.
+- **Notifications :** définir les déclencheurs, horaires planifiés par Artemis, persistance des réglages par catégorie/interrupteur global, permissions système et langue avant intégration.
+- **Contrôle des versions :** définir le service de version minimale, le comportement en cas d'indisponibilité et les règles d'obligation avant d'activer le blocage de versions.
+
+### Avant la production
+
+La mise en production exige les critères d'acceptation de la Phase 9, les contrôles opérationnels de la Phase 10, la vérification des objectifs RPO/RTO et un test de restauration réussi en environnement isolé. Aucun seuil médical non validé ne peut être présenté comme une conclusion; les sorties concernées restent masquées.
+
 ## Phase 1 — Recherches techniques et décisions restantes
 
 Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est validé; les détails d'implémentation restent **À CONFIRMER**.
@@ -10,10 +31,11 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 
 - Détailler le schéma de données à partir de l'inventaire et des relations déjà établis dans `docs/ARCHITECTURE.md`, sans traiter les colonnes SQL comme décidées.
 - Définir les politiques RLS détaillées, les droits sur les contenus partagés, l'environnement serveur pour les opérations privilégiées et les exigences de suppression.
-- Confirmer le cache minimal, le fonctionnement hors ligne, les états de synchronisation, les reprises et la résolution des conflits.
-- Étudier les intégrations Apple Health et Health Connect, leurs permissions et le mappage des activités.
-- Confirmer les règles de calcul de cycle, les seuils des statistiques/recommandations et les critères de données suffisantes.
-- Confirmer les détails de profil, unités, permissions et paramètres des notifications, contenus éducatifs, retours et exigences de publication.
+- Appliquer la règle déjà décidée de lecture seule hors ligne et d'absence de file de mutations; définir l'idempotence et la réconciliation des requêtes en ligne interrompues ainsi que les conflits de suppression.
+- Réaliser un prototype de compatibilité Apple Health/Health Connect : permissions, champs/mappage, identifiants source, limites d'import automatique, déduplication et non-réimport après suppression.
+- Préciser les calculs de cycle et les seuils de suffisance propres à chaque indicateur; faire valider les critères médicaux avant d'afficher les indications de spotting, qui restent masquées jusque-là. Les seuils généraux de 2/3 périodes et les seuils produit de symptômes sont déjà décidés.
+- Définir les horaires et déclencheurs de notifications gérés par Artemis, les comportements liés aux permissions, ainsi que les détails de profil, contenus éditoriaux, retours et exigences de publication encore ouverts.
+- Choisir l'environnement serveur pour les opérations privilégiées et le contrôle de version minimale; FastAPI reste optionnel tant qu'un besoin concret ne le justifie pas.
 - Évaluer tout besoin concret de FastAPI en V1; ne pas l'ajouter par défaut.
 
 **Dépendance :** ces décisions alimentent la conception de la base, des accès, des interfaces entre couches et des parcours. Les inconnues non bloquantes peuvent rester ouvertes avec une portée explicitement limitée.
@@ -28,9 +50,9 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 - Définir des règles d'accès distinctes pour les contenus partagés et les données privées.
 - Isoler les données du journal et les retours des données de santé; exclure le journal des pipelines statistiques et analytiques.
 - Garder les clés privilégiées, dont `service_role`, hors du mobile; exécuter les opérations privilégiées côté serveur.
-- Définir le cache local minimal, les états réseau et les règles garantissant qu'une donnée non synchronisée n'est pas présentée comme sauvegardée.
+- Définir le cache de lecture protégé et isolé par compte, les états d'une requête en cours/échouée/au résultat inconnu, et la réconciliation en ligne après interruption; ne créer aucune file locale de mutations.
 
-**À CONFIRMER :** détails RLS, schéma et relations SQL, environnement serveur, rétention/sauvegardes, cache et fonctionnement hors ligne.
+**À CONFIRMER :** détails physiques du schéma, grants/RLS et tests négatifs, service serveur privilégié, configuration de cache protégé, protocole d'idempotence/réconciliation des requêtes interrompues, et offre/rétention de sauvegarde compatible avec les objectifs approuvés.
 
 ## Phase 3 — Authentification et profil
 
@@ -40,8 +62,11 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 - Créer le profil avec nom obligatoire et âge facultatif; permettre sa modification.
 - Ajouter les préférences personnalisables de langue, unités et thème, ainsi que le tutoriel facultatif.
 - Mettre en œuvre la suppression sécurisée du compte couvrant toutes les données personnelles de l'utilisatrice.
+- Fournir la déconnexion manuelle et révoquer les sessions actives lors de la suppression du compte.
 
-**À CONFIRMER :** champs de profil au-delà du nom et de l'âge, options d'unités, détails de session et procédure de suppression, notamment sa propagation aux sauvegardes.
+La gestion des appareils connectés et la 2FA ne sont pas incluses en V1; elles sont prévues en V2.
+
+**À CONFIRMER :** champs de profil au-delà du nom et de l'âge, options d'unités, détails de persistance/renouvellement de session et procédure de suppression, notamment sa propagation aux sauvegardes et la révocation effective des sessions.
 
 ## Phase 4 — Cycle, bilans quotidiens et symptômes
 
@@ -52,6 +77,7 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 - Ajouter le bilan quotidien progressif pour sommeil (durée), humeur, stress, énergie et saignement; traiter les données non renseignées comme inconnues selon les règles produit.
 - Mettre en place le catalogue de symptômes, leurs intensités, plusieurs symptômes par jour sans doublon, et les favoris personnels sans effacer l'historique.
 - Ajouter les phases et estimations fondées sur l'historique individuel, l'affichage de l'incertitude et le cercle lumineux. Ne pas utiliser un cycle universel de 28 jours ni présenter les estimations comme garanties.
+- Masquer les indications de spotting et toute sortie dépendant de critères médicaux ou de seuils non validés; afficher uniquement les résultats dont les règles et la suffisance sont approuvées.
 
 **À CONFIRMER :** libellés des échelles, modèle temporel, relations exactes entre bilans et entrées de saignement/symptômes, règles d'estimation et contenu/catégories du catalogue.
 
@@ -61,12 +87,14 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 
 - Implémenter les activités manuelles avec catalogue de sports, choix « Autre », date/heure et durée obligatoires, intensité facultative et distance conditionnelle.
 - Ajouter les historiques calendrier et liste, filtres, consultation, modification et suppression, ainsi que l'identification de la source.
-- Intégrer Apple Health sur iOS et Health Connect sur Android après autorisation.
-- Dédupliquer les activités importées. Afficher « Modifié » après modification d'une activité importée; rendre les conflits visibles et ne jamais écraser silencieusement une modification manuelle.
+- Intégrer Apple Health sur iOS et Health Connect sur Android après autorisation et importer automatiquement toutes les activités compatibles accessibles.
+- Dédupliquer les activités importées, identifier leur source, et empêcher le réimport après une suppression dans Artemis. Les modifications/suppressions dans Artemis ne doivent pas modifier les données de la source; afficher « Modifié » après modification et ne jamais écraser silencieusement une modification manuelle.
+- Conserver l'ID du catalogue lors d'un renommage; créer un nouvel ID pour un changement majeur de nature; préserver l'historique à la désactivation.
 
 V1 exclut fréquence cardiaque, calories, notes et plans d'entraînement.
+Le suivi GPS avancé est prévu en V2.
 
-**À CONFIRMER :** catalogue, unités, sports autorisant la distance, mapping des fournisseurs, déduplication, filtres et résolution des conflits.
+**À CONFIRMER :** catalogue initial et définition opérationnelle d'un changement majeur, unités, sports autorisant la distance, mapping/identifiants des fournisseurs, fréquence et déclencheurs de l'import automatique, conservation des marqueurs anti-réimport, filtres et résolution des conflits.
 
 ## Phase 6 — Journal personnel
 
@@ -98,15 +126,20 @@ V1 exclut fréquence cardiaque, calories, notes et plans d'entraînement.
 - Héberger la bibliothèque dans Supabase, avec articles français/anglais dont la langue est indiquée, catégories prévues et modification sans mise à jour de l'application.
 - Garder la nutrition en V1 éducative uniquement; ne pas ajouter de favoris d'articles en V1.
 - Ajouter dans les paramètres les espaces Suggestions et Support; séparer leurs retours des données de santé.
-- Implémenter les quatre catégories de notifications configurables séparément, horaires/fréquences personnalisables, au plus un rappel quotidien pour le bilan, contenu explicite, sans boîte interne ni mode discret en V1, en respectant les permissions et limites iOS/Android.
+- Implémenter les quatre catégories de notifications configurables séparément et l'interrupteur général qui préserve leurs préférences, avec horaires planifiés et gérés par Artemis, textes dans la langue de l'application, au plus un rappel quotidien pour le bilan, contenu explicite, sans boîte interne ni mode discret en V1, en respectant les permissions et limites iOS/Android.
 
-**À CONFIRMER :** catégories et processus éditorial de la bibliothèque, rôles d'édition, collecte/réponse/conservation des retours, adresse courriel de support à ajouter, déclencheurs/horaires/textes des notifications et comportement quand les permissions sont refusées.
+**À CONFIRMER :** catégories et processus éditorial de la bibliothèque, rôles d'édition, collecte/réponse/conservation des retours, adresse courriel de support à ajouter, règles de planification et textes des notifications, comportement quand les permissions sont refusées.
 
 ## Phase 9 — Tests, accessibilité, traductions et bêta
 
 La vérification accompagne chaque phase; cette étape consolide les tests d'intégration et la validation de bout en bout avant bêta.
 
-- Vérifier les règles métier et d'intégrité, accès isolé par utilisatrice/RLS, séparation du journal, suppression de compte, imports/dédoublonnage, conflits de synchronisation et états de données non envoyées.
+- **Sécurité/RLS :** exécuter avec comptes synthétiques des tests positifs/négatifs pour chaque table privée et chemin relationnel; prouver qu'une utilisatrice ne lit/modifie/supprime jamais les lignes d'une autre, que les nouvelles valeurs ne permettent pas de changer de propriétaire, que `anon` est refusé, que `admin` n'accède pas aux données privées/journal et que les privilèges serveur sont limités. Aucune clé privilégiée dans le mobile.
+- **Suppression de compte :** prouver l'idempotence, l'état « en cours », les reprises après échec, la suppression des lignes/Auth/Storage concernés, le nettoyage du cache et la révocation des sessions. Vérifier qu'une requête utilisant un JWT déjà émis ne redonne pas accès après confirmation de suppression, et que la restauration ne réactive pas le compte.
+- **Sauvegardes/restauration :** réussir un test automatisé isolé sur données synthétiques, vérifier intégrité et RLS restaurées, alertes d'échec/retard, et mesurer RPO/RTO. Vérifier qu'une restauration complète en production exige l'approbation explicite de la propriétaire; aucune restauration partielle automatisée en V1. Contrôler que l'audit ne contient aucune donnée privée et que les utilisatrices affectées sont informées.
+- **Notifications :** tester les quatre catégories, l'interrupteur global sans perte des préférences par catégorie, la langue de l'application, les horaires/règles Artemis, le plafond d'un rappel quotidien du bilan et les refus/révocations des permissions système.
+- **Mises à jour :** vérifier la version minimale côté serveur pour chaque plateforme/canal, le blocage des versions trop anciennes, la mise à jour obligatoire en cas de sécurité critique, les avis facultatifs non répétitifs, et la page « À propos » (version installée/minimale, nouveautés, crédits). Tester aussi l'indisponibilité du service de version selon le comportement qui aura été décidé.
+- Vérifier les règles métier, imports/dédoublonnage, conflits de modifications en ligne, états de requêtes en cours/échouées/au résultat inconnu et absence de toute file/relecture automatique hors ligne.
 - Valider les parcours sur iOS et Android.
 - Vérifier VoiceOver, TalkBack, contraste, texte adaptable, zones tactiles et graphiques compréhensibles sans la couleur seule.
 - Compléter les traductions françaises et anglaises et relire les contenus, erreurs et notifications dans les deux langues.
@@ -120,7 +153,8 @@ La vérification accompagne chaque phase; cette étape consolide les tests d'int
 **Dépend de :** validation bêta, décisions de distribution et préparation de production.
 
 - Préparer les versions de production iOS et Android, la configuration Supabase de production, l'accès serveur et les secrets.
-- Vérifier la suppression/export, sauvegarde, confidentialité, sécurité et les contenus d'information requis pour les marchés retenus.
+- Vérifier la suppression, les sauvegardes/restaurations, confidentialité, sécurité et les contenus d'information requis pour les marchés retenus. L'export utilisateur reste hors V1; vérifier son exclusion documentée et conserver son étude/réalisation dans le plan post-lancement.
+- Ne publier qu'après réussite des critères de la Phase 9, approbation des procédures d'accès/restauration production, et résolution des exigences réglementaires pour les marchés retenus.
 - Publier selon les canaux de distribution décidés et prévoir le suivi des incidents et retours.
 
 **À CONFIRMER :** marchés, exigences réglementaires, processus de publication, environnements, support et plan de mise à jour.
@@ -132,6 +166,8 @@ La vérification accompagne chaque phase; cette étape consolide les tests d'int
 - Favoris d'articles.
 - Analyse IA du journal.
 - Saisie d'ovulation confirmée.
+- Suivi GPS avancé des activités sportives.
+- Gestion des appareils connectés et authentification à deux facteurs (2FA).
 
 ## État et bloqueurs connus
 

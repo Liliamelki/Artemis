@@ -21,6 +21,7 @@ Exigences confirmées :
 - Nom obligatoire; âge facultatif.
 - Mot de passe d'au moins 10 caractères.
 - Réinitialisation du mot de passe et session persistante.
+- Déconnexion manuelle disponible en V1.
 - Profil modifiable.
 - Tutoriel facultatif.
 - Langue, unités et thème personnalisables.
@@ -32,13 +33,16 @@ Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités t
 
 - La suppression est immédiate, sans possibilité d'annulation, après que l'utilisatrice a saisi exactement `SUPPRIMER MON COMPTE`. Le mot de passe n'est pas demandé systématiquement; une vérification supplémentaire est effectuée si nécessaire.
 - Dès confirmation, déconnecter l'utilisatrice, effacer le cache local et bloquer tout accès au compte et à ses données.
+- Révoquer les sessions actives du compte lors de la suppression.
 - Le serveur supprime les données du compte et le compte Supabase Auth. Si une étape échoue, conserver l'état « en cours », maintenir l'accès bloqué et réessayer jusqu'à la suppression complète.
 - Afficher la réussite et envoyer un courriel de confirmation uniquement après la suppression complète des données et du compte Auth.
 - Les sauvegardes ont un objectif de rétention de 30 jours, à vérifier selon l'offre et la configuration Supabase retenues; leur purge immédiate n'est pas requise. Une restauration ne doit pas rétablir les comptes supprimés.
 - Réduire les journaux techniques au minimum, exclure toute donnée personnelle ou de santé et limiter leur rétention à 30 jours maximum.
 - Supprimer les données de recherche identifiables lors du retrait du consentement ou de la suppression du compte. Les agrégats irréversiblement anonymisés peuvent être conservés.
 
-À CONFIRMER : champs modifiables du profil au-delà du nom et de l'âge; définition des « unités » disponibles; options de thème au-delà de celles déjà visibles dans le prototype; comportement exact de la session persistante; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée.
+La gestion des appareils connectés et l'authentification à deux facteurs (2FA) sont hors V1 et prévues en V2.
+
+À CONFIRMER : champs modifiables du profil au-delà du nom et de l'âge; définition des « unités » disponibles; options de thème au-delà de celles déjà visibles dans le prototype; détails de la persistance et du renouvellement de session; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée; mécanisme serveur de révocation des sessions à la suppression.
 
 ### Conservation, cache local et export
 
@@ -48,6 +52,26 @@ Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités t
 - L'export des données n'est pas inclus au lancement de la V1; son étude et sa réalisation sont reportées après le lancement.
 
 À CONFIRMER : durées exactes et règles d'expiration des caches temporaires; mécanisme de protection du cache personnel et actualité attendue des catalogues.
+
+### Environnements et synchronisation multi-appareils
+
+- Séparer les environnements de développement, staging et production. Utiliser uniquement des données synthétiques hors production; ne pas recopier les données réelles des utilisatrices vers le développement ou le staging.
+- Lors d'une synchronisation entre appareils, fusionner automatiquement les modifications portant sur des champs différents du même enregistrement.
+- Si le même champ du même enregistrement a été modifié sur plusieurs appareils, signaler le conflit et demander à l'utilisatrice de choisir la valeur à conserver. Préserver les valeurs concurrentes jusqu'à sa résolution; ne jamais écraser une modification sans avertissement ni perdre silencieusement une donnée.
+- Indiquer clairement les requêtes en cours, terminées, en échec ou au résultat à vérifier; ne confirmer une sauvegarde serveur qu'après confirmation du serveur.
+
+À CONFIRMER : comportement des conflits portant sur suppression et modification, gestion d'éditions simultanées ou répétées avant résolution, possibilité d'annuler/revenir sur un choix, mécanisme d'idempotence et de vérification d'une requête dont la réponse a été interrompue, et méthode technique d'isolation et de promotion des environnements. Aucune mutation hors ligne n'est conservée ni mise en attente.
+
+### Accès hors ligne et mises à jour de l'application
+
+- Une connexion Internet est obligatoire pour toute création, modification ou suppression de données. Aucune mutation n'est mise en file d'attente hors ligne.
+- Si Internet est absent avant l'envoi, refuser la mutation et l'indiquer; ne pas modifier ni persister les données localement. Si la connexion est interrompue après l'envoi sans réponse certaine, ne pas déclarer l'opération réussie, ne pas la rejouer automatiquement et vérifier l'état serveur lors du retour en ligne avant de proposer une nouvelle tentative.
+- Hors ligne, permettre uniquement la lecture des données personnelles déjà présentes dans le cache protégé et isolé par compte. Effacer les données personnelles mises en cache et les jetons de session à la déconnexion; ne jamais les réutiliser pour un autre compte.
+- En cas de problème de sécurité critique, rendre obligatoire l'installation d'une version corrigée avant de poursuivre l'utilisation. Les mises à jour normales restent facultatives; les signaler sans répétition excessive.
+- Vérifier côté serveur que la version installée respecte la version minimale autorisée. Bloquer l'accès lorsque la version est inférieure au minimum et orienter l'utilisatrice vers la mise à jour.
+- Fournir une page « À propos » indiquant la version installée, la version minimale requise, les nouveautés et les crédits.
+
+À CONFIRMER : définition du niveau de criticité déclenchant une mise à jour obligatoire, cadence et canal des rappels facultatifs, comportement lorsque le serveur de vérification de version est indisponible, formats de version par plateforme/canal, mécanisme serveur de publication du minimum, et contenu détaillé/formats des nouveautés et crédits.
 
 ## Fonctions produit et état actuel du dépôt
 
@@ -129,7 +153,7 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 
 ### Saisie et champs
 
-- Les activités peuvent être saisies manuellement ou importées depuis Apple Health sur iOS et Health Connect sur Android, après autorisation de l'utilisatrice.
+- Les activités peuvent être saisies manuellement ou importées automatiquement depuis Apple Health sur iOS et Health Connect sur Android, après autorisation de l'utilisatrice. Importer toutes les activités compatibles accessibles à la source autorisée.
 - Le type d'activité, sa date/heure et sa durée sont obligatoires.
 - Le type est choisi dans un catalogue prédéfini de sports. Le choix « Autre » permet de saisir un nom personnalisé.
 - L'intensité est facultative et comporte cinq niveaux.
@@ -144,12 +168,18 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Chaque activité peut être consultée, modifiée et supprimée.
 - La source de chaque activité est identifiable.
 - Après modification d'une activité importée, afficher la mention « Modifié ».
+- Modifier ou supprimer une activité importée dans Artemis ne modifie jamais l'activité dans sa source d'origine.
+- Après suppression dans Artemis, ne pas réimporter automatiquement cette activité lors d'une synchronisation ultérieure.
+- Le catalogue sportif conserve le même identifiant lors d'un renommage; un changement majeur de nature crée une nouvelle entrée avec un nouvel identifiant. Désactiver une entrée conserve l'historique des activités qui la référencent.
 
 ### Import et synchronisation
 
-- Une synchronisation ne doit jamais écraser silencieusement une modification manuelle; préserver les modifications et présenter les conflits à l'utilisatrice.
+- Synchroniser automatiquement les activités compatibles et éviter les doublons entre synchronisations.
+- Une synchronisation ne doit jamais écraser silencieusement une modification manuelle; préserver les modifications effectuées dans Artemis et présenter les conflits à l'utilisatrice.
+- Les données et permissions de la source restent sous le contrôle de la source et de l'utilisatrice; Artemis ne pousse aucune modification ni suppression vers Apple Health ou Health Connect.
+- Le suivi GPS avancé n'est pas inclus en V1; il est prévu en V2.
 
-À CONFIRMER : sports du catalogue et critères de pertinence de la distance; libellés des cinq niveaux d'intensité; unités de distance et de durée; contenu du titre lorsque l'intensité ou la distance facultative n'est pas renseignée; champs réellement disponibles et mappage depuis Apple Health/Health Connect; gestion des doublons et fréquence de synchronisation; filtres proposés; actions de résolution présentées en cas de conflit; effet de la suppression d'une activité importée sur sa source d'origine.
+À CONFIRMER : sports du catalogue et critères de pertinence de la distance; libellés des cinq niveaux d'intensité; unités de distance et de durée; contenu du titre lorsque l'intensité ou la distance facultative n'est pas renseignée; champs réellement disponibles et mappage depuis Apple Health/Health Connect; identifiants source et règle technique de déduplication; fréquence/déclencheurs d'import automatique selon les capacités des plateformes; durée et stockage du marqueur empêchant le réimport après suppression; filtres proposés et actions de résolution des conflits; critère opérationnel définissant un changement majeur du sport.
 
 ## Suivi du cycle — exigences V1
 
@@ -210,9 +240,10 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Permettre les comparaisons entre phases du cycle et entre cycles.
 - Proposer dans chacune des cinq sections les filtres temporels suivants : 1 mois, 3 mois, 6 mois, 12 mois et tout l'historique. La période sélectionnée par défaut est 3 mois.
 - Présenter un résumé hebdomadaire dans l'application.
-- Cette règle de disponibilité s'applique à toutes les statistiques personnalisées : cycle, spotting, symptômes, sommeil, humeur, stress, énergie et sport. À partir de 2 cycles documentés, afficher les statistiques disponibles avec un avertissement sur le nombre encore limité de cycles. Avec moins de 2 cycles documentés, ne pas afficher de moyennes personnalisées.
+- Pour les statistiques cycliques (cycle, spotting et comparaisons par phase), afficher une observation disponible à partir de 2 cycles documentés avec un avertissement sur le faible nombre de cycles; avec moins de 2 cycles, ne pas afficher de moyenne cyclique personnalisée. Pour les statistiques non cycliques de bien-être et de sport, utiliser les périodes pertinentes définies pour l'indicateur (semaine ou mois) sans imposer un minimum de cycles.
+- Distinguer une observation préliminaire d'une tendance récurrente : une observation comparable dans 2 cycles peut être présentée comme préliminaire; parler de tendance récurrente exige qu'elle soit observée dans au moins 3 cycles. Pour les indicateurs non cycliques, appliquer le même principe sur des périodes comparables : semaines pour les indicateurs hebdomadaires et mois pour les indicateurs mensuels (2 périodes pour une observation préliminaire, 3 pour une tendance récurrente). Ces seuils sont des règles de présentation produit; ils ne remplacent pas le minimum de données pertinentes propre à chaque indicateur.
 - Chaque indicateur doit également satisfaire son propre minimum de données pertinentes. Deux cycles documentés ne garantissent donc pas à eux seuls qu'une statistique soit suffisamment étayée. Lorsqu'une statistique n'est pas disponible faute de données suffisantes, l'expliquer clairement à l'utilisatrice.
-- Pour les statistiques de symptômes, compter uniquement les jours où la section symptômes du bilan est renseignée; une section explicitement complétée sans symptôme sélectionné compte aussi, tandis qu'une section non remplie reste inconnue et ne compte pas. De 0 à 4 jours renseignés, ne montrer aucune statistique personnalisée de symptômes; de 5 à 29 jours, afficher les statistiques avec un avertissement de données limitées; à partir de 30 jours, les afficher sans avertissement de faible quantité de journées renseignées. Ces seuils sont des règles produit et ne garantissent pas une fiabilité médicale ou statistique. Ils s'appliquent à la quantité de données de symptômes et ne lèvent pas la règle générale interdisant les moyennes personnalisées avec moins de 2 cycles documentés; l'avertissement sur le nombre de cycles, s'il s'applique, reste distinct.
+- Pour les statistiques de symptômes, compter uniquement les jours où la section symptômes du bilan est renseignée; une section explicitement complétée sans symptôme sélectionné compte aussi, tandis qu'une section non remplie reste inconnue et ne compte pas. De 0 à 4 jours renseignés, ne montrer aucune statistique personnalisée de symptômes; de 5 à 29 jours, afficher les statistiques avec un avertissement de données limitées; à partir de 30 jours, les afficher sans avertissement de faible quantité de journées renseignées. Ces seuils sont des règles produit et ne garantissent pas une fiabilité médicale ou statistique. Ils mesurent la quantité de données de symptômes; les comparaisons par phase restent soumises aux seuils de cycles et de suffisance propres à l'indicateur.
 - Pour chaque symptôme, afficher sa fréquence, mesurée par le nombre de jours où il est déclaré, ainsi que son intensité moyenne. Calculer cette moyenne uniquement avec les intensités effectivement enregistrées les jours où ce symptôme est présent; ne pas assimiler l'absence du symptôme ou une intensité non renseignée à une intensité nulle.
 - Comparer, pour chaque symptôme, sa fréquence et son intensité moyenne entre les phases du cycle; indiquer dans quelles phases il est le plus fréquent et le plus intense. Présenter ces tendances comme des constats personnels explicables à partir des bilans et de l'historique disponibles. Ne pas les présenter comme des diagnostics, comme la preuve d'une cause hormonale ou comme la preuve que le symptôme est médicalement normal. Ne pas afficher une comparaison par phase lorsque les données pertinentes sont insuffisantes; en expliquer la raison.
 - Pour le spotting, afficher comme statistiques V1 le nombre moyen de jours de spotting par cycle, son évolution au fil des cycles et le nombre de cycles pris en compte. Tenir compte du moment où le spotting survient dans le cycle. Les épisodes qui ne peuvent pas être associés à un cycle restent visibles dans l'historique, mais sont exclus de la moyenne; ne pas leur attribuer un cycle par supposition.
@@ -229,9 +260,15 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 
 - Les recommandations sont individuelles et fondées sur des règles explicables et testées.
 - Chaque recommandation présente les données qui la justifient ainsi que le nombre d'observations utilisées.
+- Ne formuler aucune recommandation personnalisée si les preuves ou les données pertinentes sont insuffisantes. Si des sources ou résultats crédibles se contredisent, présenter les divergences, leur contexte et leurs limites sans choisir arbitrairement un résultat; s'abstenir de recommandation personnalisée tant que ces éléments ne permettent pas une conclusion suffisamment étayée.
+- Pour toute information scientifique présentée, privilégier les recommandations et consensus d'organismes reconnus et les revues systématiques/méta-analyses de qualité, puis les études primaires pertinentes et robustes; utiliser les autres sources comme contexte seulement. Évaluer notamment la méthodologie, le risque de biais, la taille et la représentativité des échantillons, la cohérence et la précision des résultats, leur applicabilité à la population visée, leur actualité, ainsi que les conflits d'intérêts et le financement lorsqu'ils sont disponibles. Présenter les limites et le degré d'incertitude avec les résultats; ne pas transformer une association en causalité ni un seuil produit en norme médicale.
+- Le contenu scientifique fait l'objet d'une révision au moins annuelle, avec vérification des corrections et rétractations des publications citées. Afficher la date de dernière révision scientifique.
+- Les seuils et règles médicales non validés restent provisoires et ne sont pas présentés comme des résultats établis. Masquer toute indication personnalisée qui dépend de critères cliniques ou de suffisance non validés.
+
+À CONFIRMER : responsable et processus de revue scientifique, méthode et registre de suivi des révisions, emplacement et forme de la date affichée, outils/sources de vérification des rétractations, seuils propres aux indicateurs non cycliques (distincts des seuils généraux de 2/3 périodes), et critères opérationnels permettant de conclure que les preuves sont suffisantes pour une recommandation.
 - Ne formuler aucune causalité, aucun diagnostic ni aucune généralisation.
 - Si les données sont insuffisantes, ne présenter aucune recommandation et expliquer à l'utilisatrice pourquoi.
-- Pour le spotting, fournir une indication strictement informative parmi « habituel », « à surveiller » ou « avis médical », accompagnée d'une explication compréhensible et de références fiables. Signaler explicitement quand les données sont insuffisantes pour produire cette indication; ne pas inventer de seuil ni présenter l'indication comme un diagnostic.
+- Après validation médicale des critères et des sources, fournir pour le spotting une indication strictement informative parmi « habituel », « à surveiller » ou « avis médical », accompagnée d'une explication compréhensible et de références fiables. Avant cette validation, masquer ces catégories. Signaler explicitement quand les données sont insuffisantes pour produire l'indication; ne pas inventer de seuil ni présenter l'indication comme un diagnostic.
 - Les critères qui déterminent ces indications et leurs seuils cliniques éventuels restent provisoires jusqu'à leur validation par un médecin. La position du spotting dans le cycle s'appuie sur les dates/cycle estimés disponibles; l'ovulation calculée reste une estimation.
 - Respecter l'exclusion du contenu du journal définie dans « Journal personnel ».
 
@@ -253,13 +290,15 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 
 - Proposer quatre catégories : bilan quotidien, règles estimées, saisie sportive et insights personnalisés.
 - Chaque catégorie peut être activée ou désactivée séparément.
-- Pour chaque catégorie activée, les horaires et les fréquences sont personnalisables.
+- Une utilisatrice peut activer ou désactiver chaque catégorie indépendamment.
+- Un interrupteur général permet de désactiver ou réactiver toutes les notifications. Le désactiver ne modifie pas les préférences enregistrées par catégorie; les rétablir à la réactivation.
+- Artemis gère la planification et les horaires de ses notifications selon les règles de chaque catégorie; les notifications utilisent la langue sélectionnée dans l'application.
 - Pour le bilan quotidien, envoyer au maximum un rappel par jour.
 - Le contenu des notifications est explicite; aucun mode discret n'est proposé en V1.
 - Ne pas fournir de boîte de notifications interne à l'application.
 - Respecter les autorisations accordées ou refusées par l'utilisatrice ainsi que les permissions, réglages et limites de notification d'iOS et d'Android.
 
-À CONFIRMER : horaires et fréquences proposés par défaut; règles et événements déclenchant chaque catégorie; textes exacts des notifications; comportement lorsque les permissions système sont refusées ou retirées; règles de fuseau horaire et de changement d'heure.
+À CONFIRMER : règles et événements déclenchant chaque catégorie et horaires décidés par Artemis; textes exacts des notifications; portée des préférences (compte ou appareil) et synchronisation de l'interrupteur général entre appareils; comportement lorsque les permissions système sont refusées ou retirées; règles de fuseau horaire et de changement d'heure; comportement de l'interrupteur général en cas de refus ou révocation de la permission système.
 
 ## Accessibilité, erreurs et fiabilité des données
 
@@ -271,7 +310,7 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Ne jamais afficher une confirmation de sauvegarde ou de synchronisation si l'opération n'a pas abouti.
 - Distinguer clairement les données réelles enregistrées des estimations affichées.
 
-À CONFIRMER : seuils de contraste et dimensions minimales des zones tactiles; comportement et annonces accessibles des graphiques; durée et lieu de conservation des saisies non envoyées, notamment après fermeture ou reconnexion; modalités de nouvelle tentative; états d'interface distinguant sauvegarde locale, envoi et synchronisation achevée.
+À CONFIRMER : seuils de contraste et dimensions minimales des zones tactiles; comportement et annonces accessibles des graphiques; conservation des brouillons non soumis dans l'interface courante; modalités de nouvelle tentative explicite après vérification de l'état serveur; états d'interface distinguant envoi, échec, résultat à vérifier et confirmation serveur. Aucun brouillon n'est mis en file d'attente ni rejoué hors ligne.
 
 ## Principes de présentation et de sécurité produit
 
@@ -286,7 +325,7 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 
 - Méthode et paramètres de calcul des phases et prédictions à partir de l'historique personnel, traitement d'un historique insuffisant ou irrégulier, et forme d'affichage de l'incertitude.
 - Indicateurs statistiques, données saisies et règles de modification/suppression autres que celles définies pour les saignements.
-- Politique de fonctionnement hors ligne, synchronisation et comportement en cas de perte de connexion, dans une approche cloud-first.
+- Détails techniques de lecture du cache hors ligne, de réconciliation d'une requête interrompue et de résolution des conflits entre modifications en ligne; les mutations hors ligne et leur mise en attente sont exclues.
 - Données de profil exactes et choix proposés pour les unités.
 - Portée et contenu du tutoriel facultatif.
 - Région Supabase, schéma de données, contrôle d'accès, rétention générale et mécanisme technique garantissant qu'une restauration ne rétablit pas les comptes supprimés. L'objectif de 30 jours de rétention des sauvegardes doit être vérifié avec Supabase.
