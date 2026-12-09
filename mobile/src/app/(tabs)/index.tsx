@@ -69,9 +69,15 @@ export default function HomeScreen() {
             <View style={styles.innerRing}>
               <View style={styles.cycleCenter}>
                 <Text style={styles.bilanTitle}>Bilan</Text>
-                <View style={styles.plusButton}>
-                  <Text style={styles.plusText}>+</Text>
-                </View>
+                <Link href="/check-in" asChild>
+                  <Pressable
+                    accessibilityLabel="Ouvrir le bilan quotidien"
+                    accessibilityRole="button"
+                    style={styles.plusButton}
+                  >
+                    <Text style={styles.plusText}>+</Text>
+                  </Pressable>
+                </Link>
               </View>
             </View>
           </View>
