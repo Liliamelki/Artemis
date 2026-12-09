@@ -11,7 +11,7 @@ Le dépôt contient plusieurs composants distincts. Leur présence ne signifie p
 | API | `backend/app/main.py` | FastAPI 0.1.0 déclaré; seul `GET /health`. CORS autorise les origines localhost du prototype web, avec GET seulement et sans credentials. |
 | Module sport | `training_tracker/` | Module Python indépendant : dataclass `Training`, lecture/écriture JSON et totaux de durée/distance. Le main ajoute Volleyball à `trainings.json`. |
 
-Versions Python et déploiement API : **À CONFIRMER**. Aucun accès Supabase, authentification, politique RLS, base de données ou endpoint métier n'est actuellement observé. Le mobile n'appelle pas le backend dans les routes examinées; aucune persistance métier cycle, activité ou journal n'est visible.
+La version Python et le déploiement de l'API restent à confirmer avant l'implémentation de ces composants. Aucun accès Supabase, authentification, politique RLS, base de données ou endpoint métier n'est actuellement observé. Le mobile n'appelle pas le backend dans les routes examinées; aucune persistance métier cycle, activité ou journal n'est visible.
 
 ## Flux actuel
 
@@ -36,7 +36,7 @@ Les principes ci-dessous décrivent la cible produit demandée, pas l'implément
 - **Source de vérité :** Supabase PostgreSQL est la source principale des données produit. L'architecture est cloud-first et le cache local reste minimal; il ne remplace pas l'état serveur.
 - **Identité et accès aux données personnelles :** authentification via Supabase Auth. Appliquer des politiques RLS strictes à toutes les données personnelles afin que chaque utilisatrice n'accède qu'à ses propres données; les tables privées comportent un identifiant utilisateur associé au compte propriétaire.
 - **Modèle de données modulaire :** séparer les tables de données privées propres à une utilisatrice des tables de contenus et catalogues partagés. Organiser les données par entité fonctionnelle afin de préserver les responsabilités et relations; ne pas fusionner les données privées et partagées dans une table commune par commodité.
-- **Préférences :** langue de l'application et préférences de notifications (catégories et interrupteur général) sont des données privées rattachées à un compte. Leur table/colonnes et leur portée multi-appareils restent à définir; l'interrupteur général ne remplace ni n'efface les réglages par catégorie.
+- **Préférences :** langue, unités et préférences de notifications sont des données privées synchronisées entre appareils. Les préférences de notifications conservent séparément l'activation générale et les réglages individuels; le thème reste local à chaque appareil. Les tables et colonnes physiques restent à définir.
 - **RLS par table privée :** chaque table privée comporte un `user_id` explicite, lié à son propriétaire, et reçoit ses propres politiques RLS selon les opérations nécessaires. Vérifier la propriété de la ligne et la cohérence du `user_id` dans les nouvelles valeurs et relations; aucun accès entre utilisatrices. Les contenus/catalogues partagés ont des règles distinctes correspondant à leur lecture et à leur gestion autorisée.
 - **Environnements :** séparer les projets/configurations Supabase de développement, staging et production. Utiliser des données synthétiques en développement et staging; les données réelles des utilisatrices restent en production et ne sont pas recopiées vers les environnements hors production.
 - **Disponibilité réseau :** toute création, modification ou suppression exige une connexion Internet; aucune mutation hors ligne n'est mise en attente. Hors ligne, la lecture des données personnelles déjà en cache reste possible uniquement depuis un cache protégé et isolé par compte, effacé avec les jetons de session à la déconnexion.
@@ -77,7 +77,7 @@ Ces règles définissent le comportement attendu du flux cible; elles ne décriv
 - Pour les modifications provenant de plusieurs appareils, fusionner automatiquement les champs différents lorsqu'ils peuvent être appliqués sans conflit. Si le même champ d'un même enregistrement a été modifié sur plusieurs appareils depuis leur dernier état commun, conserver les versions en conflit et demander à l'utilisatrice de choisir la valeur à garder; aucune version ne peut être écrasée ou perdue silencieusement. Signaler les conflits et le résultat de leur résolution. Cette règle couvre les éditions concurrentes en ligne; hors ligne, l'accès est en lecture seule et aucune mutation n'est mise en attente.
 - Les données enregistrées restent identifiables séparément des données dérivées : statistiques, prédictions et recommandations. Les calculs statistiques utilisent les données sources structurées pertinentes et excluent le journal.
 
-À CONFIRMER : contenu exact du cache, durée et invalidation; méthode de protection et d'isolation par compte; protocole de synchronisation en ligne, détection de l'état commun, identifiants de version/horodatages, ordre, idempotence et réconciliation des mutations interrompues, fusion des suppressions et résolution de conflits simultanés; comportement lorsque le serveur de vérification de version est indisponible et mécanisme de publication/configuration de la version minimale; libellés d'état pour requêtes en cours, échouées ou au résultat inconnu; configuration/isolation des projets Supabase et processus de promotion des migrations; lieu et moment de calcul des données dérivées, et règles de leur actualisation après modification ou suppression des données sources. Aucun élément en attente n'est conservé pour une exécution hors ligne.
+Les étapes de résolution des points encore ouverts concernant le cache, la synchronisation, les versions minimales, les environnements et les données dérivées sont précisées dans le registre des points ouverts ci-dessous. Aucune mutation hors ligne n'est conservée ni rejouée.
 
 ## Sauvegardes et restaurations
 
@@ -91,60 +91,69 @@ Les objectifs et contrôles cibles de sauvegarde sont les suivants :
 - Ne pas automatiser la restauration partielle de données en V1. Toute demande de récupération de données est instruite par un administrateur fonctionnel, qui ne reçoit pas pour autant un accès général aux données privées; seuls les services techniques autorisés exécutent la restauration selon une procédure approuvée.
 - Conserver un journal d'audit des demandes, approbations, opérations et résultats sans contenu privé ni données de santé. Informer les utilisatrices concernées après une restauration qui affecte leurs données.
 
-À CONFIRMER : l'offre, les options et la durée de rétention Supabase capables de satisfaire les objectifs RPO/RTO; couverture des sauvegardes (base, Auth, Storage, fonctions, paramètres et secrets); automatisation des tests et des alertes; définition mesurable du retard; plan de restauration, critères d'intégrité/RLS et preuves requises; services techniques autorisés, approbateurs suppléants et procédure d'urgence; identification des utilisatrices affectées et canal/délai de notification; conservation et accès au journal d'audit. Supabase documente des sauvegardes quotidiennes selon le plan et le PITR comme option, ainsi que des différences entre restauration en place et restauration vers un nouveau projet; ces capacités, coûts, périmètres et délais doivent être confirmés avant le choix d'offre. Voir les liens Supabase consignés dans [`DECISIONS.md`](DECISIONS.md).
+Les étapes de résolution des choix d'offre, de rétention, de restauration, d'alertes et de gouvernance opérationnelle sont précisées dans le registre des points ouverts ci-dessous. Les objectifs de reprise restent des objectifs à vérifier, pas une garantie du fournisseur. Voir les références Supabase consignées dans [`DECISIONS.md`](DECISIONS.md).
 
 ## Inventaire conceptuel des entités V1
 
-Les noms et rôles ci-dessous constituent l'inventaire fonctionnel demandé. Ils ne définissent pas le schéma SQL, les colonnes ou les politiques d'accès détaillées; les relations logiques sont décrites dans la section suivante. La sensibilité indique la nature des données attendues d'après les fonctions produit; elle ne constitue pas une qualification réglementaire.
+Le modèle logique V1 décrit les domaines fonctionnels, leurs dépendances et les distinctions utiles sans décider de leur représentation SQL. Les noms en code ci-dessous sont des repères fonctionnels, pas des noms de tables adoptés. La classification de sensibilité est indicative et ne constitue pas une qualification réglementaire. Les choix de stockage physique et d'accès déjà validés ou encore ouverts sont consignés dans [`DECISIONS.md`](DECISIONS.md) et dans le registre de la présente page.
 
-| Entité | Rôle fonctionnel | Données personnelles ou sensibles |
+| Domaine / repère fonctionnel | Rôle dans le modèle logique | Classe des données |
 |---|---|---|
-| `profiles` | Informations de profil et de compte de l'utilisatrice. | Personnelles; les champs exacts au-delà du nom et de l'âge facultatif restent à confirmer. |
-| `periods` | Périodes menstruelles enregistrées, y compris modifications rétroactives. | Oui — données sensibles de santé. |
-| `period_days` | Détails quotidiens associés au suivi des règles, dont leur intensité. | Oui — données sensibles de santé. Rattachés à leur période selon les relations logiques ci-dessous. |
-| `spotting_logs` | Enregistrements de spotting, distincts des règles et ne démarrant pas un cycle. | Oui — données sensibles de santé. |
-| `daily_logs` | Bilan quotidien portant notamment sur sommeil, humeur, stress et énergie. | Oui — données sensibles de santé et de bien-être. |
-| `symptom_catalog` | Catalogue Artemis partagé de symptômes, incluant les symptômes liés au sport et à la récupération. | Non par lui-même — contenu de référence commun, sans données d'une utilisatrice. |
-| `user_symptom_preferences` | Préférences individuelles, notamment les symptômes favoris. | Oui — données personnelles liées aux symptômes, à protéger comme sensibles. |
-| `symptom_entries` | Symptômes consignés par jour et leur intensité. | Oui — données sensibles de santé. |
-| `sport_catalog` | Catalogue partagé de sports avec identifiants stables référencés par les activités. | Non — contenu de référence commun; les sports désactivés restent référencés par l'historique. |
-| `workouts` | Activités sportives saisies ou importées et leurs informations produit. | Oui — données personnelles d'activité, à protéger comme sensibles. |
-| `journal_entries` | Entrées de journal en texte libre. | Oui — données personnelles potentiellement très sensibles; elles restent isolées des analyses. |
-| `user_feedback` | Suggestions et retours de support envoyés par l'utilisatrice. | Potentiellement personnelles; elles doivent rester séparées des données de santé. La collecte éventuelle d'identifiants ou de coordonnées reste à confirmer. |
-| Contenus de la bibliothèque | Articles éducatifs en français ou en anglais, classés par catégories. | Non — contenu éditorial partagé, pas de données personnelles ou de santé propres à une utilisatrice. |
+| Compte et `profiles` | Inscription réservée aux personnes de 14 ans et plus, avec déclaration obligatoire du respect de l'âge minimum. Un compte possède exactement un profil : nom d'affichage obligatoire et tranche d'âge facultative et modifiable (14–17, 18–24, 25–34, 35–44, 45–54, 55+). Aucun âge exact ni date de naissance n'est enregistré. | Personnelles. |
+| `daily_logs` | Bilan quotidien progressif des réponses structurées. Les déclarations de règles (`rules_declared`) et de spotting (`spotting_declared`) y sont deux champs distincts; la durée de sommeil est en minutes entières, l'intensité des règles facultative de 1 à 3 uniquement lorsque des règles sont déclarées, l'humeur comporte 5 niveaux et le stress/l'énergie 3 niveaux. Les libellés et l'ordre des niveaux d'humeur, de stress et d'énergie restent à définir. Les réponses manquantes restent inconnues, jamais zéro. | Sensibles : santé et bien-être. |
+| Périodes et phases calculées | Résultats dérivés calculés à la demande à partir des bilans quotidiens; aucune table `periods` ni `period_days` en V1. Ils ne constituent pas une seconde source de saignement et ne sont pas gérés manuellement. | Sensibles : santé. |
+| `symptom_entries` | Symptômes structurés avec une intensité propre à chaque entrée. Chaque entrée est liée à un bilan quotidien; un même symptôme ne peut apparaître qu'une fois par bilan. L'échelle commune comprend léger, modéré et fort. | Sensibles : santé. |
+| `user_symptom_preferences` | Préférences propres à l'utilisatrice, notamment ses favoris; leur retrait n'efface pas l'historique de symptômes. | Personnelles et potentiellement sensibles. |
+| Catalogue personnel de sports (repère fonctionnel; nom SQL à définir) | Sports créés et réutilisés par une seule utilisatrice, synchronisés avec son compte et jamais partagés. Trois emplacements fixes (1, 2, 3), avec unicité en base par utilisatrice et emplacement; la restauration n'est possible que si un emplacement est libre. Les entrées supprimées logiquement restent restaurables et leurs noms réservés pendant 30 jours, puis sont purgées. | Privé et rattaché à une utilisatrice. |
+| `workouts` | Activités sportives saisies ou importées, avec source, identifiant d'origine et indicateur de modification dans Artemis. Durée en secondes entières et distance en mètres entiers. Une activité peut utiliser un sport commun, un sport personnel ou un nom ponctuel non enregistré. Les activités liées à un sport personnel conservent `personal_sport_id` et `sport_name_snapshot`; le renommage actualise les snapshots, suppression logique/restauration conserve le lien, et la purge détache le lien sans perdre le snapshot. Aucune modification n'est répercutée vers la source. | Personnelles et à protéger comme sensibles. |
+| Tombstones d'import sportif | Marqueurs d'exclusion à la réimportation, conservés tant que le compte existe et supprimés avec ses autres données. | Privés et rattachés à une utilisatrice. |
+| `journal_entries` | Entrées de journal en texte libre appartenant à leur autrice; entièrement exclues des statistiques et recommandations. | Potentiellement très sensibles. |
+| `symptom_catalog` | Référentiel partagé de symptômes, y compris ceux liés au sport et à la récupération. | Contenu partagé, non personnel en lui-même. |
+| `sport_catalog` | Référentiel partagé à identifiants stables; un élément référencé est désactivé plutôt que supprimé physiquement. L'équivalence avec les sports personnels repose sur une liste de synonymes validée et maintenue par Artemis; aucun rapprochement approximatif ni recours à l'IA en V1. | Contenu partagé, non personnel en lui-même. |
+| Contenus de la bibliothèque | Chaque article commun peut avoir plusieurs catégories; ses traductions FR/EN sont des entrées distinctes reliées à l'article et publiées indépendamment. | Contenu éditorial partagé. |
+| Préférences de compte | Langue et unité de distance (`km` ou `mi`) synchronisées au compte; aucune autre unité en V1. Les notifications sont synchronisées, avec réglage global indépendant des préférences par catégorie; thème local à chaque appareil. | Personnelles; sans données de santé par elles-mêmes. |
 
 ### Relations logiques
 
-- Un profil appartient à un compte utilisateur.
-- Un compte utilisateur possède plusieurs périodes (`periods`), bilans quotidiens (`daily_logs`), entrées de symptômes (`symptom_entries`), activités sportives (`workouts`) et entrées de journal (`journal_entries`).
-- Une période (`periods`) regroupe ses jours de règles (`period_days`).
-- Le spotting (`spotting_logs`) est indépendant des périodes et n'en démarre pas une; il reste une donnée privée rattachée à son utilisatrice selon les règles d'accès par propriétaire.
-- Chaque entrée de symptôme (`symptom_entries`) référence un symptôme du catalogue commun (`symptom_catalog`). Les favoris et préférences de symptômes (`user_symptom_preferences`) sont propres à chaque utilisatrice et se rapportent au catalogue commun.
-- Chaque activité sportive (`workouts`) a une source : manuelle, Apple Health ou Health Connect.
-- Chaque activité sportive référence l'identifiant stable de son entrée `sport_catalog` lorsqu'elle utilise le catalogue; un renommage conserve l'identifiant et un changement majeur de nature crée une nouvelle entrée avec un nouvel identifiant. La désactivation d'un sport ne supprime ni ne réaffecte les activités historiques.
-- Une activité importée conserve sa source et un identifiant de l'activité source lorsque disponible. La synchronisation importe automatiquement les activités compatibles accessibles après autorisation et les déduplique. Les modifications et suppressions faites dans Artemis ne sont jamais répercutées dans la source; une suppression dans Artemis doit empêcher le réimport de cette activité.
-- Les retours (`user_feedback`) restent séparés des données de santé.
-- Les articles de la bibliothèque sont des contenus partagés, pas des données personnelles.
+- Le compte utilisateur est propriétaire de ses données privées, notamment profil, bilans quotidiens, symptômes, préférences de symptômes, activités et journal.
+- Le catalogue personnel de sports appartient exclusivement à une utilisatrice, est synchronisé avec son compte et n'est jamais partagé. Il comporte exactement trois emplacements fixes (1, 2, 3), avec unicité en base par utilisatrice et emplacement; seuls les emplacements occupés sont actifs. Ni le catalogue commun ni les sports supprimés logiquement ne comptent dans le quota. Une restauration pendant les 30 jours n'est possible que si un emplacement est libre. Les noms sont normalisés en retirant les espaces périphériques et en réduisant les espaces consécutifs, comparés sans distinction de casse en préservant les accents; ils restent réservés durant la suppression logique. Une saisie ponctuelle peut rester sans entrée de catalogue.
+- Un compte possède exactement un profil. L'inscription requiert la déclaration que la personne a au moins 14 ans. La tranche d'âge du profil est facultative et modifiable (14–17, 18–24, 25–34, 35–44, 45–54, 55+); aucun âge exact ni date de naissance n'est enregistré.
+- Les règles et le spotting sont déclarés dans `daily_logs` par deux champs distincts. Les périodes et phases sont calculées à la demande à partir des bilans; aucune table `periods` ou `period_days` n'est créée en V1. Les conventions de cycle et de spotting restent celles déjà validées.
+- Chaque entrée de symptôme référence un élément du catalogue partagé et un bilan quotidien; une même entrée de catalogue ne peut apparaître qu'une fois dans un bilan. Les intensités propres aux symptômes restent distinctes.
+- Chaque activité sportive conserve sa source, son identifiant d'origine et l'indicateur de modification dans Artemis. Elle peut être liée au catalogue commun, au catalogue personnel de son utilisatrice ou porter un nom ponctuel non enregistré. Pour un lien personnel, `workouts` conserve `personal_sport_id` et `sport_name_snapshot`; le renommage actualise tous les snapshots, la suppression logique/restauration conserve le lien, et la purge détache le lien sans supprimer le snapshot ni l'entraînement. Aucune écriture n'est faite vers Apple Health ou Health Connect.
+- Les activités importées sont dédupliquées par identifiant source stable lorsqu'il existe, sinon par empreinte des propriétés disponibles. Toute correspondance incertaine est laissée à l'utilisatrice; ne jamais fusionner ni supprimer automatiquement. Les tombstones d'exclusion sont conservés pendant toute la durée de vie du compte.
+- Pour proposer un sport du catalogue commun à la place d'un sport personnel, utiliser la liste de synonymes validée et maintenue par Artemis; aucun rapprochement approximatif ni recours à l'IA en V1. Désactiver plutôt que supprimer physiquement un élément de catalogue partagé lorsqu'il est référencé.
+- Les articles et catalogues sont des données partagées. Les catégories se lient à l'article commun; les traductions FR/EN sont des entrées distinctes dont la publication est indépendante.
+- Les préférences synchronisées comprennent la langue et l'unité de distance `km`/`mi` seulement; le thème reste local. L'activation générale et les réglages par catégorie sont synchronisés et indépendants.
+- Suggestions et Support sont accessibles depuis les paramètres au moyen de deux Google Forms externes; ils ne constituent pas une entité de données Artemis et aucune table Supabase de feedback n'est prévue en V1, conformément à [`DECISIONS.md`](DECISIONS.md).
 
-À CONFIRMER : cardinalité exacte entre compte et profil; liens de stockage entre le statut « Règles »/« Spotting » d'un bilan quotidien, `period_days` et `spotting_logs`, ainsi que le lien entre `daily_logs` et `symptom_entries`; association des retours à un compte ou à un profil; rôles autorisés à créer ou modifier les contenus partagés de la bibliothèque.
+Les questions encore ouvertes sur les cardinalités, liens et règles logiques sont listées avec leur étape de résolution dans le registre ci-dessous.
 
 ### Règles d'intégrité des données — cible V1
 
 - Pour une même utilisatrice, une période ne peut pas chevaucher une autre période.
-- Chaque jour de règles enregistré appartient à la période qui le regroupe.
+- Les périodes sont calculées à la demande; aucun enregistrement de période ou de jour de période n'est persisté en V1.
 - Un bilan quotidien est unique par utilisatrice et par date.
-- Plusieurs entrées de symptômes sont permises par jour, mais le même symptôme ne peut pas être dupliqué dans une journée.
+- Les déclarations de règles et de spotting sont distinctes dans `daily_logs`; l'intensité des règles est facultative, comprise entre 1 et 3, et n'est admissible que si `rules_declared` est vrai.
+- Plusieurs entrées de symptômes sont permises par bilan, mais le même symptôme ne peut pas y être dupliqué; chaque entrée est liée à son bilan et conserve sa propre intensité.
+- Le sommeil est stocké en minutes entières; la durée d'un entraînement en secondes entières et sa distance en mètres entiers.
 - Les activités importées doivent pouvoir être identifiées et dédupliquées.
 - Les modifications/suppressions d'activités dans Artemis ne modifient pas leur source; les activités supprimées localement ne sont pas réimportées.
 - Les références historiques à un sport désactivé restent valides; les changements majeurs de nature du catalogue utilisent un nouvel identifiant.
+- Un élément de catalogue partagé référencé est désactivé plutôt que supprimé physiquement.
+- Le catalogue personnel a exactement trois emplacements fixes (1, 2, 3); la base garantit l'unicité de l'emplacement par utilisatrice, et le serveur garantit aussi le quota. La restauration n'est possible que si un emplacement est libre.
+- Les noms personnels sont comparés sans distinction de casse, après retrait des espaces de début/fin et réduction des espaces consécutifs, accents préservés. Un nom supprimé logiquement reste réservé pendant 30 jours; après purge, il redevient disponible.
+- Pour un entraînement lié à un sport personnel, conserver `personal_sport_id` et `sport_name_snapshot`. Renommer met à jour les snapshots; suppression logique/restauration conserve le lien; la purge détache le lien et conserve le snapshot.
+- Dédupliquer les imports par identifiant source stable si disponible, sinon par empreinte des propriétés disponibles. Ne jamais fusionner ou supprimer automatiquement sur une correspondance incertaine. Conserver les tombstones jusqu'à la suppression du compte.
 - Les modifications et suppressions ne doivent pas écraser ni faire perdre silencieusement des données existantes.
 - La suppression d'un compte doit couvrir toutes les données personnelles de cette utilisatrice.
+- La suppression du compte utilise des cascades contrôlées pour les relations privées simples et une orchestration serveur explicite pour les cas particuliers. Aucune cascade n'est initiée par le client et aucune donnée partagée n'est supprimée.
 
-À CONFIRMER : définition des bornes d'une période et traitement des périodes qui se touchent; comportement lors d'une modification rétroactive créant un chevauchement; règles temporelles pour vérifier qu'un jour de règles appartient à une période; fuseau/date utilisés pour l'unicité d'un bilan; identifiant source et mécanisme de déduplication, stockage du marqueur empêchant le réimport après suppression et traitement d'une activité modifiée localement; comportement à présenter en cas de conflit lors de modifications ou suppressions; critère opérationnel définissant un changement majeur de sport; délai d'exécution et propagation de la suppression des données personnelles jusque dans les sauvegardes.
+Les détails ouverts de ces invariants, ainsi que leur étape de résolution, figurent dans le registre des points ouverts. Les règles produit déjà décidées restent référencées dans [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) et [`DECISIONS.md`](DECISIONS.md); elles ne sont pas redéfinies ici.
 
 ### Calcul des statistiques
 
-Les statistiques sont calculées à partir des données sources structurées pertinentes aux vues demandées. Le contenu de `journal_entries` n'est jamais une source de calcul. Aucune table dédiée aux statistiques n'est décidée pour l'instant. Les données sources exactes utilisées par chaque indicateur et le lieu/mode de calcul restent à confirmer.
+Les statistiques sont calculées à partir des données sources structurées pertinentes aux vues demandées. Le contenu de `journal_entries` n'est jamais une source de calcul. Aucune table dédiée aux statistiques n'est décidée pour l'instant. Les données sources par indicateur sont à résoudre au stade du modèle logique; le lieu et le mécanisme de calcul, au stade de l'implémentation (voir le registre ci-dessous).
 
 ## Sécurité, confidentialité et cohérence
 
@@ -154,9 +163,10 @@ Les points ci-dessous décrivent les protections attendues de l'architecture cib
 - V1 : permettre la déconnexion manuelle et révoquer les sessions actives lors de la suppression du compte. La gestion des appareils connectés et la 2FA sont prévues en V2.
 - Après confirmation de suppression, refuser les accès aux données sensibles provenant de toutes les sessions, y compris les requêtes portant un JWT déjà émis; la révocation Auth seule ne suffit pas si un jeton existant reste valide. Le mécanisme de vérification serveur/RLS est à choisir et tester.
 - Appliquer une RLS stricte à toutes les données personnelles; chaque utilisatrice ne peut accéder qu'à ses propres données.
+- Garder le catalogue personnel de sports isolé par propriétaire; il n'est pas visible par les autres utilisatrices ni partagé avec le catalogue commun.
 - Ne jamais intégrer la clé Supabase `service_role` ni aucune clé privilégiée dans l'application mobile. Exécuter les opérations privilégiées uniquement côté serveur.
 - Isoler le journal des données structurées et de tous les traitements de statistiques ou recommandations. Ne jamais inclure son contenu dans ces calculs.
-- Garder les retours (`user_feedback`) séparés des données de santé.
+- Les retours externes V1 ne sont pas une table Artemis; leurs paramètres de confidentialité sont à vérifier avant production, conformément à [`DECISIONS.md`](DECISIONS.md).
 - Distinguer les contenus partagés des données personnelles et définir des règles d'accès propres à chaque catégorie.
 - Préserver la distinction entre les valeurs saisies/enregistrées et les estimations ou prédictions; ne pas transformer une estimation en donnée confirmée.
 - Respecter les règles d'intégrité de la cible V1 ci-dessus pour préserver la cohérence lors des modifications et suppressions.
@@ -166,22 +176,47 @@ Les points ci-dessous décrivent les protections attendues de l'architecture cib
 
 ## Autres composants et périmètre
 
-Le prototype Vite, le backend FastAPI actuel et `training_tracker` existent dans le dépôt, mais leur rôle après l'adoption de l'architecture mobile/Supabase n'est pas décidé. FastAPI n'est pas prévu en V1 sans besoin concret. Le maintien, l'intégration ou le retrait futur des composants secondaires reste **À CONFIRMER**.
+Le prototype Vite, le backend FastAPI actuel et `training_tracker` existent dans le dépôt, mais leur rôle après l'adoption de l'architecture mobile/Supabase n'est pas décidé. FastAPI n'est pas prévu en V1 sans besoin concret. Le maintien, l'intégration ou le retrait futur de ces composants est à résoudre au stade du modèle logique, avant de leur attribuer une responsabilité V1.
 
 CycleFlow est une référence historique uniquement; ce n'est ni une dépendance ni une source actuelle de vérité et il ne doit pas être modifié.
 
-## Décisions techniques à confirmer
+## Registre des points ouverts et étapes de résolution
 
-- Détail du schéma SQL : colonnes, types, relations et conventions de nommage. L'inventaire fonctionnel ci-dessus ne fixe pas le schéma.
-- Politiques RLS détaillées et mécanismes de vérification; principes d'accès par propriétaire déjà établis ci-dessus.
-- Règles de lecture et de modification des contenus partagés, et permissions d'accès aux retours séparés des données de santé.
-- Environnement d'exécution serveur pour les opérations privilégiées, gestion des secrets et liste exacte des opérations concernées.
-- Critère concret qui justifierait FastAPI ou un autre composant serveur en V1.
-- Contenu/durée/invalidation du cache de lecture hors ligne; idempotence et réconciliation d'une mutation en ligne dont la réponse est interrompue; résolution des conflits et état d'interface. Les mutations hors ligne ne sont pas conservées ni rejouées.
-- Règles de cohérence lors des modifications et suppressions, y compris leur effet sur les données ou résultats dérivés.
-- Représentation et cycle de vie des prédictions/estimations par rapport aux données enregistrées.
-- Séparation technique et vérifications empêchant l'utilisation du journal dans les analyses.
-- Environnements, région d'hébergement, sauvegarde, rétention, export et suppression des données.
-- Rôle futur du prototype web et de `training_tracker`.
+Chaque ligne indique l'étape la plus précoce à laquelle la question doit être résolue. Les décisions déjà validées restent dans [`DECISIONS.md`](DECISIONS.md); cette table ne les reformule pas comme de nouvelles exigences.
 
-Les règles métier détaillées, les mécanismes de déploiement et les décisions de conformité ne sont pas déduits ici; ils restent **À CONFIRMER**.
+| Point ouvert | Étape nécessaire | Limite de ce qui peut être fait avant résolution |
+|---|---|---|
+| Représentation physique de la déclaration d'âge minimum et des tranches d'âge déjà validées. | Schéma physique et implémentation | L'inscription exige une déclaration de 14 ans ou plus; le profil peut stocker une tranche facultative parmi 14–17, 18–24, 25–34, 35–44, 45–54, 55+. Ne pas stocker d'âge exact ni de date de naissance. |
+| Libellés et ordre des niveaux d'humeur (5), de stress (3) et d'énergie (3). | Modèle logique | Respecter le nombre de niveaux déjà décidé sans leur attribuer de libellés ou d'ordre supposés. |
+| Représentation physique de la préférence d'unité de distance. | Schéma physique | Seules les valeurs `km` et `mi` sont décidées; ne pas ajouter d'autres unités en V1. |
+| Fuseau et conversion applicables aux événements sportifs importés. | Modèle logique | Garder les dates de bilan locales et ne pas inventer de conversion des instants importés. |
+| Bornes métier des périodes calculées, périodes qui se touchent, effets d'une correction rétroactive créant un chevauchement et cas limites calendaires. | Modèle logique | Appliquer les règles déjà validées; aucune table de période n'est prévue en V1. |
+| Dérivation des épisodes et statistiques de spotting à partir des champs distincts de `daily_logs`. | Implémentation | Appliquer les conventions fonctionnelles existantes sans les rouvrir ni en déduire une conclusion médicale. |
+| Sources de données et minimums de suffisance propres à chaque indicateur statistique, ainsi que les observations dérivées à afficher. | Modèle logique | Garder le journal exclu, les champs manquants inconnus et les seuils produit déjà validés; masquer les sorties insuffisamment définies. |
+| Critère opérationnel définissant un changement majeur de nature dans le catalogue sportif; la décision qu'un tel changement crée un nouvel identifiant est validée. | Modèle logique | Appliquer la règle du nouvel identifiant à tout changement majeur, sans inventer le critère qui qualifie ce changement. |
+| Contenu initial du catalogue sportif. | Modèle logique | Garder la liste à définir sans modifier la règle d'identité déjà validée. |
+| Association logique des synonymes validés aux sports du catalogue commun. | Modèle logique | Déterminer l'équivalence à partir de la liste maintenue par Artemis; aucun rapprochement approximatif ni recours à l'IA en V1. |
+| Rôle V1 du prototype Vite, FastAPI et `training_tracker`; besoin concret éventuel d'une API métier. | Modèle logique | Traiter ces composants comme indépendants; FastAPI n'est pas ajouté par défaut. |
+| Clés, contraintes, relations physiques, déclaration d'âge minimum, champs de profil et de préférences, emplacements du catalogue personnel et garanties d'intégrité du propriétaire. | Schéma physique | Respecter le profil unique, l'âge minimum déclaré, les champs de bilan validés, les périodes calculées à la demande, les trois emplacements fixes, le quota et la réservation des noms; ne pas ajouter d'unités hors `km`/`mi`. |
+| Représentation physique de la liste de synonymes du catalogue commun et contraintes nécessaires à son usage. | Schéma physique | La liste validée et maintenue par Artemis est la seule base d'équivalence en V1; ne pas introduire de rapprochement approximatif ni d'IA. |
+| Découpage physique des préférences synchronisées de langue, unités et notifications. | Schéma physique | Le thème reste local; ne pas le transformer en préférence distante. Les valeurs d'unités non décidées restent à confirmer. |
+| Noms de tables/colonnes et champs éditoriaux des traductions; représentation physique de l'association multi-catégories. | Schéma physique | Conserver une entrée distincte par traduction et la possibilité de plusieurs catégories par article; ne pas imposer de noms ni de format de contenu non décidés. |
+| Contraintes exactes des FK d'entraînement vers les catalogues et détails de l'opération transactionnelle de purge du sport personnel. | Schéma physique | Conserver `personal_sport_id` et `sport_name_snapshot`; suppression logique/restauration garde le lien, purge le détache et conserve le snapshot. Ne jamais supprimer l'entraînement avec le sport personnel. |
+| Politiques `GRANT`/RLS par table, relation et opération, contraintes de cohérence de propriétaire, droits sur les contenus partagés et détails physiques d'`admin_users`. | Schéma physique | Appliquer uniquement les principes déjà décidés; ne pas créer de privilège implicite. |
+| Actions de suppression par relation, migrations, index et séparation des projets/configurations Supabase. | Schéma physique | Appliquer les cascades contrôlées seulement aux relations privées simples; les cas particuliers relèvent de l'orchestration serveur. Aucune cascade client ni suppression de données partagées. |
+| Disponibilité et mapping des identifiants d'origine, propriétés d'empreinte, marqueur anti-réimport et traitement technique des conflits HealthKit/Health Connect. | Implémentation | Dédupliquer par identifiant stable si disponible, sinon empreinte des propriétés disponibles; aucune fusion/suppression automatique en cas d'incertitude. Conserver les tombstones jusqu'à la suppression du compte. |
+| Détails d'implémentation de la clé normalisée des noms personnels et de la vérification des doublons. | Implémentation | Retirer les espaces périphériques, réduire les espaces consécutifs, comparer sans distinction de casse et préserver les accents; réserver le nom durant la suppression logique et jusqu'à la purge après 30 jours. |
+| Attribution transactionnelle des emplacements fixes 1, 2 et 3 et traitement de la restauration. | Implémentation | La base impose l'unicité de l'emplacement par utilisatrice et le serveur garantit le quota; restaurer seulement lorsqu'un emplacement est libre. |
+| Représentation physique des tombstones d'import et suppression de ceux-ci avec le compte. | Schéma physique et implémentation | La durée de conservation est décidée : tant que le compte existe. Ne conserver que les données minimales requises pour exclure la réimportation. |
+| Représentation et processus de validation/mise à jour de la liste de synonymes du catalogue commun. | Implémentation | N'utiliser que la liste validée et maintenue par Artemis; aucun rapprochement approximatif ni recours à l'IA en V1. |
+| Environnement serveur privilégié, opérations autorisées, gestion des secrets, version et déploiement de l'API. | Implémentation | Aucun secret privilégié dans le client; ne pas retenir FastAPI sans besoin démontré. |
+| Contenu/protection/durée du cache, isolation par compte, synchronisation en ligne, versions, idempotence, réconciliation des réponses interrompues, conflits et suppressions. | Implémentation | Lecture hors ligne seulement; aucune mutation mise en file ou rejouée automatiquement. |
+| Lieu et moment de calcul des données dérivées, déclencheurs de recalcul, cycle de vie des estimations et tests garantissant l'exclusion du journal. | Implémentation | Séparer faits enregistrés et estimations; le journal ne devient pas une entrée d'analyse. |
+| Orchestration idempotente de la suppression du compte, reprise après échec partiel, révocation des sessions et refus des requêtes déjà munies d'un JWT émis. | Implémentation | Respecter le blocage immédiat d'accès décidé; ne pas assimiler la suppression Auth seule à la suppression complète. Ne pas ajouter `account_deletion_jobs` pour l'instant; réévaluer ce besoin lors de la conception du mécanisme serveur. |
+| Contrôle de version minimale : service, configuration, comportement en panne, états d'interface et publication du minimum. | Implémentation | Ne pas activer un blocage de version avant d'avoir défini et testé le comportement en cas d'indisponibilité. |
+| Version/runtime Python et mode d'exécution de l'API, si celle-ci est retenue. | Implémentation | Les versions et déploiements ne sont pas déduits du `version` de l'application FastAPI. |
+| Région, offre et coût Supabase, exigences réglementaires/marchés, accès de production et vérification de la rétention des formulaires externes. | Production | Garder ces choix ouverts; ne pas transférer de données réelles vers les environnements hors production. |
+| Rétention et couverture des sauvegardes, atteinte des objectifs RPO/RTO, restauration isolée, alertes, approbations, audit et prévention de la restauration de comptes supprimés. | Production | Les objectifs sont des cibles à mesurer, pas une garantie fournisseur; test de restauration requis avant publication. |
+| Critères d'acceptation de production, procédures de suppression/restauration, confidentialité, support et conformité pour les marchés retenus. | Production | Pas de mise en production avant clôture des contrôles de la Phase 9 et validations requises. |
+
+Ce modèle logique ne définit pas les règles métier encore ouvertes ni leur validation clinique. Les règles non validées restent **À CONFIRMER** et aucune sortie qui en dépend ne doit être présentée comme établie.

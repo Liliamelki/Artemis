@@ -18,13 +18,14 @@ Le rôle futur du prototype web, du backend FastAPI et du module Python `trainin
 Exigences confirmées :
 
 - Inscription par courriel et mot de passe, avec confirmation du courriel obligatoire.
-- Nom obligatoire; âge facultatif.
+- Nom d'affichage obligatoire. L'inscription est réservée aux personnes de 14 ans et plus, avec déclaration obligatoire du respect de cet âge minimum.
+- La tranche d'âge du profil est facultative et modifiable : 14–17, 18–24, 25–34, 35–44, 45–54 ou 55+. Aucun âge exact ni date de naissance n'est demandé ou enregistré.
 - Mot de passe d'au moins 10 caractères.
 - Réinitialisation du mot de passe et session persistante.
 - Déconnexion manuelle disponible en V1.
 - Profil modifiable.
 - Tutoriel facultatif.
-- Langue, unités et thème personnalisables.
+- Langue et unité de distance (`km` ou `mi`) synchronisées au compte; aucun autre choix d'unité en V1. Le thème reste local à chaque appareil.
 - Suppression sécurisée du compte.
 
 Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités techniques et de sécurité de son intégration ne sont pas détaillées par les exigences fournies.
@@ -42,7 +43,7 @@ Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités t
 
 La gestion des appareils connectés et l'authentification à deux facteurs (2FA) sont hors V1 et prévues en V2.
 
-À CONFIRMER : champs modifiables du profil au-delà du nom et de l'âge; définition des « unités » disponibles; options de thème au-delà de celles déjà visibles dans le prototype; détails de la persistance et du renouvellement de session; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée; mécanisme serveur de révocation des sessions à la suppression.
+À CONFIRMER : champs modifiables du profil au-delà du nom d'affichage et de la tranche d'âge; persistance éventuelle de la déclaration d'âge minimum; options de thème au-delà de celles déjà visibles dans le prototype; détails de la persistance et du renouvellement de session; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée; mécanisme serveur de révocation des sessions à la suppression.
 
 ### Conservation, cache local et export
 
@@ -85,7 +86,7 @@ La gestion des appareils connectés et l'authentification à deux facteurs (2FA)
 | Nutrition | Éducation nutritionnelle uniquement en V1 | Aucun parcours/contenu nutritionnel Artemis identifié dans le dépôt. |
 | Ressources | Bibliothèque éducative hébergée dans Supabase, modifiable sans mise à jour de l'application; articles en français ou anglais avec langue indiquée | Explore contient actuellement du contenu de démonstration du template Expo; ce n'est pas encore une bibliothèque éducative Artemis. |
 | Apparence | Thème personnalisable | Mobile implémente clair/sombre/système et persiste la préférence avec AsyncStorage; le choix de thème cible reste à confirmer. |
-| Langue et unités | Personnalisables | À implémenter; langues cibles confirmées français et anglais, choix d'unités à confirmer. |
+| Langue et unités | Langue et unité de distance `km`/`mi` synchronisées; aucune autre unité en V1 | À implémenter; thème conservé localement sur chaque appareil. |
 | Compte | Inscription, confirmation, réinitialisation, session persistante, profil et suppression selon les exigences ci-dessus | Aucun parcours de compte observé dans le mobile/backend. |
 | Notifications | Quatre catégories configurables selon les exigences V1 ci-dessous | Aucun système de notification produit observé dans les écrans examinés. |
 | État API | Pas une fonction produit utilisateur confirmée | Le prototype web affiche l'état de `GET /health`; le backend ne fournit actuellement que cet endpoint. |
@@ -95,6 +96,7 @@ La gestion des appareils connectés et l'authentification à deux facteurs (2FA)
 - Héberger la bibliothèque dans Supabase afin que son contenu puisse être modifié sans mise à jour de l'application.
 - Chaque article est en français ou en anglais et indique explicitement sa langue.
 - Classer les articles par catégories comprenant cycle, sport, bien-être et nutrition éducative, ainsi que d'autres catégories à définir.
+- Les catégories sont liées à l'article commun; chaque traduction FR/EN est publiée ou dépubliée indépendamment.
 - Les favoris d'articles ne sont pas inclus en V1.
 
 À CONFIRMER : catégories supplémentaires et règles de classement; format et champs des articles; processus éditorial, sources, validation et rôles autorisés à modifier le contenu.
@@ -132,7 +134,7 @@ Les paramètres comportent deux espaces distincts :
 - Les symptômes favoris sont personnalisables. Retirer un symptôme des favoris ne supprime pas son historique.
 - Toute donnée non renseignée reste inconnue; ne pas lui attribuer de valeur ni l'interpréter comme une absence. Pour les règles, l'absence d'une entrée « Règles » signifie qu'aucun flux menstruel n'a été déclaré ce jour-là, même sans bilan quotidien; cela ne permet pas de conclure à une absence physiologique de tout saignement, et un spotting peut être enregistré séparément (voir « Suivi du cycle »). Les autres champs sans bilan restent inconnus.
 
-À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; unité et précision de la durée du sommeil; contenu, catégories et évolution du catalogue de symptômes; représentation d'une journée où aucun symptôme n'est sélectionné; cas limites de calendrier et fuseaux horaires applicables aux événements horodatés ou importés. La date locale du bilan et sa valeur par défaut sont définies ci-dessus.
+À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; contenu, catégories et évolution du catalogue de symptômes; représentation d'une journée où aucun symptôme n'est sélectionné; cas limites de calendrier et fuseaux horaires applicables aux événements horodatés ou importés. Le sommeil est stocké en minutes entières; la date locale du bilan et sa valeur par défaut sont définies ci-dessus.
 
 ## Journal personnel — exigences V1
 
@@ -155,12 +157,24 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 
 - Les activités peuvent être saisies manuellement ou importées automatiquement depuis Apple Health sur iOS et Health Connect sur Android, après autorisation de l'utilisatrice. Importer toutes les activités compatibles accessibles à la source autorisée.
 - Le type d'activité, sa date/heure et sa durée sont obligatoires.
-- Le type est choisi dans un catalogue prédéfini de sports. Le choix « Autre » permet de saisir un nom personnalisé.
+- Le type peut être choisi dans le catalogue commun Artemis ou dans le catalogue personnel de l'utilisatrice. La saisie ponctuelle d'un sport non enregistré reste possible sans l'ajouter au catalogue personnel.
+- La durée d'entraînement est stockée en secondes entières et la distance en mètres entiers.
 - L'intensité est facultative et comporte cinq niveaux.
 - La distance est facultative et n'est proposée que pour les sports pertinents.
 - La fréquence cardiaque, les calories et les notes ne sont pas incluses en V1.
 - Le titre est généré à partir du sport, de l'intensité et de la distance; l'utilisatrice peut le modifier.
 - Aucun plan d'entraînement n'est inclus en V1.
+
+### Catalogue personnel de sports
+
+- Chaque utilisatrice peut créer et réutiliser ses propres sports; ce catalogue est synchronisé avec son compte et n'est jamais partagé avec d'autres utilisatrices.
+- Le catalogue personnel contient au maximum trois sports actifs. Les entrées temporairement supprimées et les sports du catalogue commun Artemis ne comptent pas dans cette limite.
+- Les trois emplacements actifs sont fixes (1, 2 et 3) et l'unicité de l'emplacement par utilisatrice est garantie en base de données. Le serveur applique également la limite, y compris lors de créations simultanées depuis plusieurs appareils.
+- Les noms en doublon sont interdits après retrait des espaces en début/fin et réduction des espaces consécutifs; la comparaison est insensible à la casse et préserve les accents.
+- Un nom supprimé reste réservé pendant les 30 jours de récupération. Après la purge définitive, il redevient disponible.
+- Pour reconnaître un sport équivalent du catalogue commun et le proposer plutôt qu'un doublon personnel, utiliser une liste de synonymes validée et maintenue par Artemis. Aucun rapprochement approximatif ni recours à l'IA en V1.
+- Chaque entraînement conserve le lien `personal_sport_id` et un `sport_name_snapshot`. Un renommage actualise les snapshots; la suppression logique et la restauration conservent le lien. La restauration n'est possible que si un emplacement est libre.
+- La suppression retire immédiatement le sport du catalogue actif et permet sa restauration pendant 30 jours. À la purge définitive, détacher `personal_sport_id` et conserver le snapshot; ne pas supprimer l'entraînement ni son nom.
 
 ### Historique et gestion
 
@@ -170,16 +184,18 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Après modification d'une activité importée, afficher la mention « Modifié ».
 - Modifier ou supprimer une activité importée dans Artemis ne modifie jamais l'activité dans sa source d'origine.
 - Après suppression dans Artemis, ne pas réimporter automatiquement cette activité lors d'une synchronisation ultérieure.
-- Le catalogue sportif conserve le même identifiant lors d'un renommage; un changement majeur de nature crée une nouvelle entrée avec un nouvel identifiant. Désactiver une entrée conserve l'historique des activités qui la référencent.
+- Dans le catalogue commun Artemis, un renommage conserve le même identifiant; un changement majeur de nature crée une nouvelle entrée avec un nouvel identifiant. Désactiver une entrée conserve l'historique des activités qui la référencent.
 
 ### Import et synchronisation
 
 - Synchroniser automatiquement les activités compatibles et éviter les doublons entre synchronisations.
 - Une synchronisation ne doit jamais écraser silencieusement une modification manuelle; préserver les modifications effectuées dans Artemis et présenter les conflits à l'utilisatrice.
 - Les données et permissions de la source restent sous le contrôle de la source et de l'utilisatrice; Artemis ne pousse aucune modification ni suppression vers Apple Health ou Health Connect.
+- Dédupliquer par identifiant source stable lorsqu'il est disponible; sinon utiliser une empreinte des propriétés disponibles. En cas de correspondance incertaine, ne jamais fusionner ni supprimer automatiquement.
+- Conserver les marqueurs d'exclusion à la réimportation tant que le compte existe; les supprimer avec le compte.
 - Le suivi GPS avancé n'est pas inclus en V1; il est prévu en V2.
 
-À CONFIRMER : sports du catalogue et critères de pertinence de la distance; libellés des cinq niveaux d'intensité; unités de distance et de durée; contenu du titre lorsque l'intensité ou la distance facultative n'est pas renseignée; champs réellement disponibles et mappage depuis Apple Health/Health Connect; identifiants source et règle technique de déduplication; fréquence/déclencheurs d'import automatique selon les capacités des plateformes; durée et stockage du marqueur empêchant le réimport après suppression; filtres proposés et actions de résolution des conflits; critère opérationnel définissant un changement majeur du sport.
+À CONFIRMER : sports du catalogue commun et critères de pertinence de la distance; contenu de la liste de synonymes et processus de validation/mise à jour par Artemis; détail technique de calcul de la clé normalisée des noms et de représentation/utilisation de la liste de synonymes; libellés des cinq niveaux d'intensité; contenu du titre lorsque l'intensité ou la distance facultative n'est pas renseignée; champs réellement disponibles et mappage depuis Apple Health/Health Connect; propriétés disponibles pour l'empreinte en l'absence d'identifiant source stable; fréquence/déclencheurs d'import automatique selon les capacités des plateformes; filtres proposés et actions de résolution des conflits; critère opérationnel définissant un changement majeur du sport.
 
 ## Suivi du cycle — exigences V1
 
@@ -190,13 +206,13 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 - Artemis déduit automatiquement les périodes à partir des déclarations de règles et les recalcule après chaque correction rétroactive des données de saignement, y compris pour les périodes déjà clôturées. Ces corrections recalculent également les phases, statistiques et prévisions qui en dépendent. Les utilisatrices ne créent, ne modifient et ne suppriment pas les périodes manuellement.
 - Une période peut rester ouverte malgré plusieurs jours sans flux déclaré. La règle des 7 jours porte sur les jours sans entrée « Règles »; une entrée « Spotting » ne l'interrompt pas. Si les règles sont de nouveau déclarées au plus 7 jours calendaires après le dernier jour de règles déclaré, la reprise appartient à la même période : par exemple, après un dernier jour déclaré le 1er décembre, une reprise le 8 décembre reste dans la même période. Une reprise le 9 décembre démarre une nouvelle période. La date de fin correspond au dernier jour de règles déclaré. Cette règle est une convention de regroupement des données, pas une conclusion médicale.
 - L'intervalle sans enregistrement ainsi regroupé reste dans la période et reçoit un indicateur discret dans le calendrier.
-- Le début du cycle, la durée de l'épisode de saignement, la durée des règles et les bornes de la période sont des notions distinctes : le cycle commence au premier jour de véritable flux; le spotting adjacent appartient au même épisode de saignement; la date de fin de période correspond au dernier jour de règles déclaré. Le spotting qui précède directement le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles. **À sonder auprès des utilisatrices — convention V1 provisoire.** La mesure technique de la durée de l'épisode et les autres effets du spotting adjacent après le flux sur les bornes de période restent à confirmer.
-- L'intensité des règles est renseignée au jour le jour avec trois valeurs : légère, moyenne ou abondante.
-- Les règles et le spotting sont deux types distincts de saignement, enregistrés séparément. Un spotting isolé ne démarre pas une période et ne compte pas comme premier jour de règles. Un spotting directement adjacent aux règles (juste avant ou juste après, sans journée intermédiaire) appartient au même épisode de saignement. Le spotting qui précède le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles; il compte dans la durée de l'épisode de saignement. **À sonder auprès des utilisatrices — convention V1 provisoire.** Un spotting après le flux reste une entrée distincte et ne compte pas comme jour de règles dans les statistiques. Un spotting séparé du flux par au moins un jour sans règles déclarées constitue un épisode distinct. Le spotting doit rester identifiable afin de distinguer les cas isolés, adjacents et distincts; il ne démarre pas à lui seul un cycle.
+- Le début du cycle, la durée de l'épisode de saignement, la durée des règles et les bornes de la période sont des notions distinctes : le cycle commence au premier jour de véritable flux; le spotting adjacent appartient au même épisode de saignement; la période se termine au dernier jour de règles déclaré. Le spotting, y compris lorsqu'il est adjacent après le flux, ne prolonge jamais les bornes de la période. Le spotting qui précède directement le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles. La modalité technique de représentation et de calcul de la durée de l'épisode reste à définir.
+- L'intensité des règles est facultative, stockée dans `daily_logs` avec une valeur de 1 à 3, uniquement lorsqu'une déclaration de règles est présente.
+- Les règles et le spotting sont deux types distincts de saignement, enregistrés séparément. Un spotting isolé ne démarre pas une période et ne compte pas comme premier jour de règles. Un spotting directement adjacent aux règles (juste avant ou juste après, sans journée intermédiaire) appartient au même épisode de saignement. Le spotting qui précède le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles; il compte dans la durée de l'épisode de saignement. Un spotting après le flux reste une entrée distincte et ne compte pas comme jour de règles dans les statistiques ni ne prolonge la période, qui se termine au dernier jour de règles déclaré. Un spotting séparé du flux par au moins un jour sans règles déclarées constitue un épisode distinct. Le spotting doit rester identifiable afin de distinguer les cas isolés, adjacents et distincts; il ne démarre pas à lui seul un cycle.
 - Dans le bilan quotidien, les choix proposés sont « Règles » et « Spotting ».
 - Sans entrée « Règles », le jour est considéré sans règles déclarées, même en l'absence de bilan quotidien. Cela ne signifie pas qu'aucun spotting ni autre saignement n'a été déclaré séparément, ni ne constitue une conclusion physiologique. L'absence de bilan laisse les autres données quotidiennes inconnues.
 
-À CONFIRMER : représentation physique des périodes déduites et des intervalles regroupés; emplacement physique de l'intensité quotidienne des règles (`daily_logs` ou relation `period_days`); détails techniques du recalcul rétroactif et des dépendances entre périodes, phases, statistiques et prévisions; cas limites calendaires du calcul sur dates locales et traitement des événements horodatés; traduction technique de la durée de l'épisode, distincte de la durée des règles, et effet du spotting adjacent après le flux sur les bornes restantes de période; périmètre et définition des statistiques de spotting.
+À CONFIRMER : représentation des périodes déduites et des intervalles regroupés en mémoire; détails techniques du recalcul rétroactif et des dépendances entre périodes, phases, statistiques et prévisions; cas limites calendaires du calcul sur dates locales et traitement des événements horodatés; modalités techniques de représentation et de calcul de la durée d'un épisode de spotting, d'association des épisodes aux cycles et de stockage/calcul des indicateurs V1. Leur portée fonctionnelle est décidée : nombre moyen de jours de spotting par cycle, évolution au fil des cycles et nombre de cycles pris en compte, en tenant compte du moment du spotting; les épisodes impossibles à associer à un cycle restent dans l'historique mais sont exclus de la moyenne.
 
 ### Phases et estimations
 
@@ -298,7 +314,7 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Ne pas fournir de boîte de notifications interne à l'application.
 - Respecter les autorisations accordées ou refusées par l'utilisatrice ainsi que les permissions, réglages et limites de notification d'iOS et d'Android.
 
-À CONFIRMER : règles et événements déclenchant chaque catégorie et horaires décidés par Artemis; textes exacts des notifications; portée des préférences (compte ou appareil) et synchronisation de l'interrupteur général entre appareils; comportement lorsque les permissions système sont refusées ou retirées; règles de fuseau horaire et de changement d'heure; comportement de l'interrupteur général en cas de refus ou révocation de la permission système.
+À CONFIRMER : règles et événements déclenchant chaque catégorie et horaires décidés par Artemis; textes exacts des notifications; comportement lorsque les permissions système sont refusées ou retirées; règles de fuseau horaire et de changement d'heure; comportement de l'interrupteur général en cas de refus ou révocation de la permission système.
 
 ## Accessibilité, erreurs et fiabilité des données
 
@@ -319,14 +335,14 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Donner à l'utilisatrice le contrôle de ses données sensibles et limiter collecte et exposition au nécessaire.
 - La nutrition en V1 reste éducative; aucune recommandation nutritionnelle personnalisée ou fonction médicale n'est spécifiée.
 - Distinguer les contenus éducatifs des conseils médicaux personnalisés. Sources, revue éditoriale, avertissements et parcours de soins : **À CONFIRMER**.
-- Marchés, âge minimum, accessibilité, critères d'inclusion et exigences réglementaires : **À CONFIRMER**.
+- Marchés, accessibilité, critères d'inclusion et exigences réglementaires : **À CONFIRMER**.
 
 ## Points produit et techniques à confirmer
 
 - Méthode et paramètres de calcul des phases et prédictions à partir de l'historique personnel, traitement d'un historique insuffisant ou irrégulier, et forme d'affichage de l'incertitude.
 - Indicateurs statistiques, données saisies et règles de modification/suppression autres que celles définies pour les saignements.
 - Détails techniques de lecture du cache hors ligne, de réconciliation d'une requête interrompue et de résolution des conflits entre modifications en ligne; les mutations hors ligne et leur mise en attente sont exclues.
-- Données de profil exactes et choix proposés pour les unités.
+- Représentation technique de la déclaration d'âge minimum et des tranches d'âge validées.
 - Portée et contenu du tutoriel facultatif.
 - Région Supabase, schéma de données, contrôle d'accès, rétention générale et mécanisme technique garantissant qu'une restauration ne rétablit pas les comptes supprimés. L'objectif de 30 jours de rétention des sauvegardes doit être vérifié avec Supabase.
 - Détails d'implémentation du parcours de suppression sécurisée, notamment le suivi « en cours », les nouvelles tentatives et les conditions de vérification supplémentaire.
