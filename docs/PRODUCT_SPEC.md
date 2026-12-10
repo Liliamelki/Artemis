@@ -4,6 +4,7 @@
 
 Artemis est une application mobile de suivi du cycle menstruel, du sport et du bien-être. Les exigences ci-dessous sont les décisions fournies par le propriétaire du projet; elles décrivent la cible produit et ne signifient pas que les fonctions sont déjà implémentées. Le prototype reste en développement.
 
+- Ce document est la référence des comportements produit. [`ARCHITECTURE.md`](ARCHITECTURE.md) décrit le modèle logique et les frontières techniques; [`DECISIONS.md`](DECISIONS.md) consigne le statut des décisions, les choix techniques et les points encore ouverts; [`ROADMAP.md`](ROADMAP.md) ordonne les travaux; [`STATUS.md`](STATUS.md) décrit l'état observé du dépôt.
 - Plateformes cibles : iOS et Android.
 - Langues : français et anglais.
 - Données et services : approche cloud-first avec Supabase.
@@ -20,6 +21,7 @@ Exigences confirmées :
 - Inscription par courriel et mot de passe, avec confirmation du courriel obligatoire.
 - Nom d'affichage obligatoire. L'inscription est réservée aux personnes de 14 ans et plus, avec déclaration obligatoire du respect de cet âge minimum.
 - La tranche d'âge du profil est facultative et modifiable : 14–17, 18–24, 25–34, 35–44, 45–54 ou 55+. Aucun âge exact ni date de naissance n'est demandé ou enregistré.
+- Un profil unique est créé automatiquement à l'inscription. Le nom d'affichage est obligatoire et peut être modifié à tout moment; ses modifications sont synchronisées entre les appareils.
 - Mot de passe d'au moins 10 caractères.
 - Réinitialisation du mot de passe et session persistante.
 - Déconnexion manuelle disponible en V1.
@@ -39,7 +41,8 @@ Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités t
 - Afficher la réussite et envoyer un courriel de confirmation uniquement après la suppression complète des données et du compte Auth.
 - Les sauvegardes ont un objectif de rétention de 30 jours, à vérifier selon l'offre et la configuration Supabase retenues; leur purge immédiate n'est pas requise. Une restauration ne doit pas rétablir les comptes supprimés.
 - Réduire les journaux techniques au minimum, exclure toute donnée personnelle ou de santé et limiter leur rétention à 30 jours maximum.
-- Supprimer les données de recherche identifiables lors du retrait du consentement ou de la suppression du compte. Les agrégats irréversiblement anonymisés peuvent être conservés.
+- Au retrait du consentement à la recherche, supprimer les données individuelles identifiables. Un nouveau consentement ne restaure pas les anciennes données. La même suppression s'applique à la suppression du compte; seuls les agrégats irréversiblement anonymisés peuvent être conservés.
+- Bloquer immédiatement l'accès dès la confirmation de suppression et lancer la purge côté serveur en arrière-plan. L'identité du compte et son adresse courriel restent réservées jusqu'à la confirmation de la suppression complète. En cas d'échec, le compte demeure bloqué et réservé; les nouvelles tentatives continuent jusqu'à la réussite complète.
 
 La gestion des appareils connectés et l'authentification à deux facteurs (2FA) sont hors V1 et prévues en V2.
 
@@ -81,7 +84,7 @@ La gestion des appareils connectés et l'authentification à deux facteurs (2FA)
 | Navigation | Cinq onglets : Accueil, Cycle, Sport, Journal, Statistiques | Le mobile possède des routes Accueil, Cycle, Sport, Journal et Statistiques; la navigation/configuration doit être vérifiée par rapport à la cible. |
 | Cycle | Suivi du cycle menstruel | Route mobile placeholder; calendrier, saisie et règles de calcul non définis/implémentés. |
 | Sport | Saisie et import d'activités avec historique et gestion des conflits, selon les exigences V1 ci-dessous | Écran mobile placeholder. Le module Python autonome utilise `Training(activity, duration, distance, calories)` et un fichier JSON; il n'est pas relié au mobile ou au backend. |
-| Journal / bien-être | Bilan quotidien (un par jour) et entrées de journal libre (plusieurs par jour) | Écrans placeholder; champs et persistance métier à définir. |
+| Journal / bien-être | Bilan quotidien progressif (un par jour) et entrées de journal libre (plusieurs par jour) | Un prototype local du bilan quotidien existe; il ne persiste pas les données. Le Journal reste un placeholder. |
 | Statistiques | Courbes, répartitions, comparaisons, filtres, recommandations individuelles et résumé hebdomadaire selon les exigences V1 ci-dessous | Écran placeholder; indicateurs et calculs non implémentés. |
 | Nutrition | Éducation nutritionnelle uniquement en V1 | Aucun parcours/contenu nutritionnel Artemis identifié dans le dépôt. |
 | Ressources | Bibliothèque éducative hébergée dans Supabase, modifiable sans mise à jour de l'application; articles en français ou anglais avec langue indiquée | Explore contient actuellement du contenu de démonstration du template Expo; ce n'est pas encore une bibliothèque éducative Artemis. |
@@ -120,82 +123,112 @@ Les paramètres comportent deux espaces distincts :
 - Aucun bouton ne permet de supprimer complètement un bilan quotidien. L'utilisatrice peut modifier ou vider chaque réponse individuellement; cela ne supprime ni ne modifie les autres données de la journée.
 - Toute modification d'une réponse déclenche automatiquement le recalcul des données dérivées qui en dépendent.
 - Avant d'appliquer une correction dont l'impact réel, direct ou indirect, peut modifier une période menstruelle, les limites d'un cycle ou les phases, demander confirmation à l'utilisatrice et lui expliquer les conséquences possibles. Une correction sans impact sur ces calculs ne demande pas de confirmation; après confirmation, recalculer automatiquement les données dérivées concernées.
-- L'état de la section symptômes doit distinguer une section explicitement complétée sans symptôme sélectionné d'une section non remplie. La première compte comme une section renseignée sans symptôme; la seconde reste inconnue.
-- Les bilans quotidiens utilisent une date calendaire locale qui reste fixe lorsqu'une utilisatrice voyage; cette date métier n'est pas convertie comme un horodatage UTC. Les calculs du cycle utilisent ces dates locales.
-- Une nouvelle saisie quotidienne propose par défaut la date locale actuelle du téléphone; l'utilisatrice peut la modifier pour enregistrer une donnée rétrospective.
+- Il n'existe aucun état « section symptômes terminée ». Ajouter un symptôme l'enregistre immédiatement et décoche « Aucun symptôme ». Cocher « Aucun symptôme » lorsqu'il existe des entrées demande confirmation avant leur suppression. Supprimer le dernier symptôme sans cocher « Aucun symptôme » laisse l'état inconnu.
+- Représenter « Aucun symptôme » par une déclaration explicite, distincte de l'absence de données : au moins une entrée de symptôme signifie « renseigné avec symptômes »; aucune entrée avec la déclaration explicite signifie « renseigné sans symptôme »; aucune entrée sans déclaration signifie « inconnu ».
+- Les bilans quotidiens utilisent une date calendaire locale immuable qui ne change pas lors d'un voyage; les calculs du cycle utilisent cette date métier, et non un horodatage UTC.
+- Une nouvelle saisie propose la date locale actuelle du téléphone par défaut. Les créations et corrections rétroactives sont autorisées sans limite de profondeur; la date d'un bilan déjà créé ne peut pas être modifiée.
+- Chaque création ou modification transmet au serveur l'identifiant IANA du fuseau courant. Le serveur valide cet identifiant, calcule la date locale courante dans ce fuseau et rejette explicitement toute mutation portant une date supérieure. Un fuseau invalide entraîne également le rejet; aucune valeur de remplacement n'est utilisée.
 - Les timestamps techniques de création, de dernière modification et de synchronisation sont stockés en UTC. Après modification ou effacement individuel d'une réponse, conserver le timestamp de dernière modification, mais ne pas garder les anciennes valeurs effacées dans un historique de versions.
 - Sommeil : enregistrer la durée uniquement.
 - Humeur : proposer cinq niveaux.
 - Stress et énergie : proposer trois niveaux chacun.
-- Les symptômes proviennent d'un catalogue prédéfini Artemis. Plusieurs symptômes peuvent être sélectionnés pour une même journée.
+- Les symptômes proviennent d'un catalogue Artemis partagé, organisé en catégories à codes stables. Chaque symptôme appartient à une seule catégorie. Les catégories ont un libellé français obligatoire et un libellé anglais facultatif; un symptôme doit avoir au moins une traduction française ou anglaise pour être activé. Si la langue choisie manque, afficher l'autre traduction disponible.
+- Une catégorie désactivée rend ses symptômes indisponibles pour les nouvelles saisies; les symptômes désactivés ne sont pas proposés dans les nouvelles saisies. Les entrées historiques restent consultables. Un changement de libellé conserve l'identifiant et actualise l'affichage historique; un changement de signification crée un nouvel identifiant et désactive l'ancien.
 - Le catalogue distingue « Changements d'appétit », « Envies alimentaires » et « Perte d'appétit » comme trois symptômes distincts.
 - Chaque symptôme enregistré doit avoir une intensité : légère, modérée ou forte.
 - Les symptômes liés au sport et à la récupération appartiennent au même catalogue.
 - Les symptômes favoris sont personnalisables. Retirer un symptôme des favoris ne supprime pas son historique.
+- Les favoris sont privés à chaque utilisatrice. Désactiver un symptôme masque le favori de la liste active sans le supprimer; le réactiver restaure son apparition.
+- Toute opération de création, modification ou suppression des entrées de symptômes et de la déclaration « Aucun symptôme » est atomique côté serveur et empêche les deux états d'exister simultanément. L'ajout requiert un symptôme et une catégorie actifs. Les règles RLS s'appliquent en plus des opérations transactionnelles.
 - Toute donnée non renseignée reste inconnue; ne pas lui attribuer de valeur ni l'interpréter comme une absence. Pour les règles, l'absence d'une entrée « Règles » signifie qu'aucun flux menstruel n'a été déclaré ce jour-là, même sans bilan quotidien; cela ne permet pas de conclure à une absence physiologique de tout saignement, et un spotting peut être enregistré séparément (voir « Suivi du cycle »). Les autres champs sans bilan restent inconnus.
 
-À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; contenu, catégories et évolution du catalogue de symptômes; représentation d'une journée où aucun symptôme n'est sélectionné; cas limites de calendrier et fuseaux horaires applicables aux événements horodatés ou importés. Le sommeil est stocké en minutes entières; la date locale du bilan et sa valeur par défaut sont définies ci-dessus.
+À CONFIRMER : libellés et ordre des niveaux d'humeur, de stress et d'énergie; contenu initial du catalogue de symptômes; champs, unités et fuseaux réellement fournis pour les événements sportifs importés. Le sommeil est stocké en minutes entières; les dates locales immuables des bilans, leur validation serveur par fuseau IANA et la représentation fonctionnelle de « Aucun symptôme » sont décidées.
 
 ## Journal personnel — exigences V1
 
 - Plusieurs entrées de journal peuvent être créées par jour.
-- Chaque entrée est du texte libre, sans titre ni catégorie.
-- Une utilisatrice peut consulter, modifier et supprimer ses entrées.
+- Chaque entrée est uniquement du texte libre, sans titre, catégorie, mise en forme ni pièce jointe en V1.
+- La création commence par « Nouvelle entrée » et n'est enregistrée qu'après « Enregistrer ». Le texte est limité à 10 000 caractères; afficher un compteur et avertir avant la limite.
+- La date locale du jour est proposée par défaut; l'utilisatrice peut choisir une date passée. Texte et date restent modifiables.
+- La suppression est définitive après confirmation; il n'existe ni corbeille ni restauration d'entrée en V1.
+- Afficher les entrées de la plus récente à la plus ancienne, regroupées par date, avec leur heure de création. La recherche par mots porte uniquement sur les entrées déjà chargées.
+- Charger les entrées à l'ouverture du Journal et les conserver temporairement en mémoire pendant la consultation. Ne pas créer de copie persistante supplémentaire sur l'appareil.
 - Chaque entrée appartient exclusivement à l'utilisatrice qui l'a créée; une utilisatrice ne peut consulter ou modifier les entrées d'une autre.
-- Le texte libre du journal personnel est entièrement exclu de tout calcul et de toute statistique, y compris recommandations, résumés et données dérivées; seuls les bilans et autres données structurés prévus pour ces traitements peuvent les alimenter.
+- Le texte libre du journal est entièrement exclu des statistiques, recommandations, résumés, calculs du cycle et autres données dérivées. Seules les données structurées prévues à cet effet peuvent alimenter ces traitements.
 - Aucune analyse par IA du journal en V1.
+- Le verrouillage biométrique est reporté en V2.
 
 ### Évolution envisagée pour V2
 
 Prévoir une architecture qui pourra accueillir éventuellement des photos et des catégories en V2. Ces fonctions ne font pas partie du périmètre V1.
 
-À CONFIRMER : longueur maximale et éventuelles règles de conservation du texte; modalités de suppression définitive d'une entrée individuelle et leur articulation avec la rétention normale des sauvegardes (la suppression du compte suit les règles dédiées ci-dessus); caractéristiques et limites éventuelles des photos en V2; forme et gestion des catégories en V2.
+À CONFIRMER : définition technique du décompte des 10 000 caractères pour Unicode; acceptation d'un texte vide ou composé d'espaces; autorisation ou refus des dates futures; taille des pages et comportement de recherche tant que tout l'historique n'est pas chargé; heure affichée après un changement de fuseau; articulation de la suppression d'une entrée avec la rétention normale des sauvegardes. Ces points ne changent pas la suppression définitive dans l'application. Les caractéristiques et limites des photos et catégories restent hors V1.
 
 ## Activités sportives — exigences V1
 
 ### Saisie et champs
 
 - Les activités peuvent être saisies manuellement ou importées automatiquement depuis Apple Health sur iOS et Health Connect sur Android, après autorisation de l'utilisatrice. Importer toutes les activités compatibles accessibles à la source autorisée.
-- Le type d'activité, sa date/heure et sa durée sont obligatoires.
-- Le type peut être choisi dans le catalogue commun Artemis ou dans le catalogue personnel de l'utilisatrice. La saisie ponctuelle d'un sport non enregistré reste possible sans l'ajouter au catalogue personnel.
-- La durée d'entraînement est stockée en secondes entières et la distance en mètres entiers.
-- L'intensité est facultative et comporte cinq niveaux.
-- La distance est facultative et n'est proposée que pour les sports pertinents.
+- Le type d'activité, son instant de début et sa durée sont obligatoires. L'instant est stocké comme un `timestamptz` UTC et affiché en heure locale; une activité datée dans le futur est refusée côté serveur.
+- Chaque entraînement référence exactement un sport du catalogue commun ou un sport personnel de l'utilisatrice; la saisie ponctuelle d'un nom de sport libre est exclue. La variante de pratique reste un texte libre facultatif propre à l'entraînement.
+- La durée est un nombre entier de secondes strictement positif. La distance est facultative : elle est `NULL` si absente ou inconnue et strictement positive si renseignée, en mètres entiers. La saisie manuelle convertit l'unité choisie en mètres avant stockage; un import arrondit au mètre le plus proche. Aucune limite maximale métier arbitraire n'est fixée.
+- La distance n'est proposée ni acceptée que pour les sports auxquels elle est pertinente. Cette pertinence est définie par sport commun; un sport personnel hérite de celle de sa catégorie commune, sans configuration individuelle.
+- L'intensité est facultative et comporte cinq niveaux, dans cet ordre : Très légère, Légère, Modérée, Intense et Très intense.
 - La fréquence cardiaque, les calories et les notes ne sont pas incluses en V1.
 - Le titre est généré à partir du sport, de l'intensité et de la distance; l'utilisatrice peut le modifier.
 - Aucun plan d'entraînement n'est inclus en V1.
 
-### Catalogue personnel de sports
+### Catalogue commun et personnel des sports
 
-- Chaque utilisatrice peut créer et réutiliser ses propres sports; ce catalogue est synchronisé avec son compte et n'est jamais partagé avec d'autres utilisatrices.
+- Le catalogue commun est administré par Artemis. Les catégories sont prédéfinies, traduites en français et éventuellement en anglais; chaque sport appartient à exactement une catégorie. Français obligatoire pour activer une catégorie ou un sport; l'anglais est facultatif. En l'absence de la traduction choisie, afficher l'autre traduction.
+- Seuls les administrateurs autorisés peuvent créer, renommer, activer ou désactiver catégories, sports communs et synonymes validés. Les utilisatrices peuvent lire le catalogue commun, mais ne peuvent pas le modifier.
+- Les identifiants des sports communs sont des UUID stables. Un renommage conserve l'identifiant et actualise le nom affiché dans les entraînements historiques. Un changement majeur de nature crée un nouvel identifiant et désactive l'ancien. La désactivation conserve les entraînements et statistiques historiques.
+- Un sport commun est proposé à un nouvel entraînement uniquement si le sport et sa catégorie sont actifs. Désactiver une catégorie rend indisponibles ses sports communs seulement; les sports personnels qui utilisent cette catégorie restent disponibles. Réactiver une catégorie ne réactive pas les sports communs désactivés individuellement.
+- Les sports communs sont regroupés par catégorie et triés alphabétiquement. Les sports personnels apparaissent dans une section distincte et sont également triés alphabétiquement. La recherche est par sous-chaîne, insensible à la casse et aux accents; elle couvre les traductions communes française et anglaise, les synonymes validés et le nom des sports personnels. Les sports similaires peuvent rester distincts; aucune correspondance approximative ni IA n'est utilisée. Les favoris sont reportés en V2.
+- Chaque sport personnel possède son propre UUID et appartient exclusivement à son utilisatrice. Elle le nomme et choisit une catégorie parmi les catégories communes; elle peut ensuite modifier son nom et sa catégorie. Ce catalogue est synchronisé avec son compte et n'est jamais partagé avec d'autres utilisatrices.
 - Le catalogue personnel contient au maximum trois sports actifs. Les entrées temporairement supprimées et les sports du catalogue commun Artemis ne comptent pas dans cette limite.
 - Les trois emplacements actifs sont fixes (1, 2 et 3) et l'unicité de l'emplacement par utilisatrice est garantie en base de données. Le serveur applique également la limite, y compris lors de créations simultanées depuis plusieurs appareils.
-- Les noms en doublon sont interdits après retrait des espaces en début/fin et réduction des espaces consécutifs; la comparaison est insensible à la casse et préserve les accents.
+- Les noms personnels sont uniques par utilisatrice. La comparaison normalise Unicode, les espaces, la casse et les accents, et vérifie les traductions et synonymes du catalogue commun. Cette vérification est effectuée côté serveur; un renommage commun ou personnel ne doit pas créer de collision. Les doublons sont évalués par égalité exacte après normalisation; aucun fuzzy matching ni IA en V1. Les sports réellement distincts restent autorisés.
 - Un nom supprimé reste réservé pendant les 30 jours de récupération. Après la purge définitive, il redevient disponible.
-- Pour reconnaître un sport équivalent du catalogue commun et le proposer plutôt qu'un doublon personnel, utiliser une liste de synonymes validée et maintenue par Artemis. Aucun rapprochement approximatif ni recours à l'IA en V1.
-- Chaque entraînement conserve le lien `personal_sport_id` et un `sport_name_snapshot`. Un renommage actualise les snapshots; la suppression logique et la restauration conservent le lien. La restauration n'est possible que si un emplacement est libre.
-- La suppression retire immédiatement le sport du catalogue actif et permet sa restauration pendant 30 jours. À la purge définitive, détacher `personal_sport_id` et conserver le snapshot; ne pas supprimer l'entraînement ni son nom.
+- La désactivation personnelle est réversible, libère l'emplacement et conserve les entraînements historiques. Elle est distincte de la suppression temporaire.
+- La suppression temporaire libère l'emplacement et permet la récupération pendant 30 jours; le nom reste réservé durant cette période. La récupération est refusée si les trois emplacements sont occupés; aucun autre sport n'est automatiquement désactivé.
+- Après 30 jours, purger la ligne du catalogue personnel. Si des entraînements la référencent, conserver une identité minimale (tombstone) afin de préserver la relation; un snapshot du nom est créé avant la purge et reste affiché dans l'historique. Tant que le sport référencé existe, l'historique utilise son nom courant sans duplication inutile. Si aucun entraînement ne le référence, son identité peut aussi être supprimée.
+- Tant que l'identité du sport existe, les entraînements affichent son nom courant par référence; un renommage actualise donc immédiatement l'historique sans snapshot redondant. Si un snapshot est déjà matérialisé, le mettre à jour atomiquement avec le renommage. Juste avant une purge référencée, figer le nom affiché le plus récent dans le snapshot et le conserver avec le tombstone.
 
 ### Historique et gestion
 
 - L'historique est consultable en vues calendrier et liste, avec des filtres.
-- Chaque activité peut être consultée, modifiée et supprimée.
+- Chaque activité peut être consultée et ses champs métier peuvent être modifiés. Pour une activité importée, sa source et ses identifiants d'origine ne sont pas modifiables.
+- La suppression d'un entraînement demande confirmation; une suppression confirmée n'est pas restaurable en V1.
 - La source de chaque activité est identifiable.
 - Après modification d'une activité importée, afficher la mention « Modifié ».
 - Modifier ou supprimer une activité importée dans Artemis ne modifie jamais l'activité dans sa source d'origine.
-- Après suppression dans Artemis, ne pas réimporter automatiquement cette activité lors d'une synchronisation ultérieure.
+- Après suppression d'un entraînement importé dans Artemis, ne pas réimporter automatiquement cette activité. La suppression, le tombstone anti-réimport et la protection contre un import concurrent sont atomiques.
 - Dans le catalogue commun Artemis, un renommage conserve le même identifiant; un changement majeur de nature crée une nouvelle entrée avec un nouvel identifiant. Désactiver une entrée conserve l'historique des activités qui la référencent.
 
 ### Import et synchronisation
 
 - Synchroniser automatiquement les activités compatibles et éviter les doublons entre synchronisations.
-- Une synchronisation ne doit jamais écraser silencieusement une modification manuelle; préserver les modifications effectuées dans Artemis et présenter les conflits à l'utilisatrice.
+- Les champs métier d'un entraînement restent modifiables dans Artemis, mais son identité de source et ses identifiants d'origine restent protégés.
+- Si la source modifie une activité jamais modifiée localement, actualiser les champs concernés depuis la source. Si l'entraînement a déjà été modifié localement, préserver les valeurs Artemis et présenter les différences comme un conflit. La disparition d'une activité de la source ne supprime jamais l'entraînement Artemis.
 - Les données et permissions de la source restent sous le contrôle de la source et de l'utilisatrice; Artemis ne pousse aucune modification ni suppression vers Apple Health ou Health Connect.
-- Dédupliquer par identifiant source stable lorsqu'il est disponible; sinon utiliser une empreinte des propriétés disponibles. En cas de correspondance incertaine, ne jamais fusionner ni supprimer automatiquement.
-- Conserver les marqueurs d'exclusion à la réimportation tant que le compte existe; les supprimer avec le compte.
+- Dédupliquer par identifiant source stable lorsqu'il est disponible. L'empreinte de secours et ses propriétés ne seront définies qu'après examen des données réellement fournies par HealthKit et Health Connect; ne pas inventer de champs ni d'unicité. En cas de correspondance incertaine, ne jamais fusionner ni supprimer automatiquement.
+- Sur Health Connect, utiliser l'historique accessible par défaut sans demander de permission historique supplémentaire; indiquer clairement à l'utilisatrice la période réellement importable.
+- Conserver jusqu'à la suppression du compte les tombstones et marqueurs durables nécessaires à la prévention des réimports, des essais supplémentaires et des rappels en double.
 - Le suivi GPS avancé n'est pas inclus en V1; il est prévu en V2.
+- Une variante de pratique peut être saisie en texte libre, facultativement et séparément pour chaque entraînement; il n'existe pas de catalogue global de variantes.
+- Les noms de sports communs/personnels ne sont pas saisis librement dans un entraînement. Les favoris et l'épinglage sont reportés en V2.
 
-À CONFIRMER : sports du catalogue commun et critères de pertinence de la distance; contenu de la liste de synonymes et processus de validation/mise à jour par Artemis; détail technique de calcul de la clé normalisée des noms et de représentation/utilisation de la liste de synonymes; libellés des cinq niveaux d'intensité; contenu du titre lorsque l'intensité ou la distance facultative n'est pas renseignée; champs réellement disponibles et mappage depuis Apple Health/Health Connect; propriétés disponibles pour l'empreinte en l'absence d'identifiant source stable; fréquence/déclencheurs d'import automatique selon les capacités des plateformes; filtres proposés et actions de résolution des conflits; critère opérationnel définissant un changement majeur du sport.
+### Rappel de saisie sportive
+
+- N'envoyer un rappel que si deux tentatives automatiques distinctes d'import ont échoué définitivement pour une activité admissible. Les problèmes de réseau, de permission, de synchronisation incomplète ou de résultat incertain ne constituent pas un échec définitif.
+- Attendre deux heures après la fin de l'entraînement; regrouper dans une fenêtre fixe de 15 minutes les rappels associés aux activités admissibles.
+- Envoyer au plus un rappel par activité. Après le deuxième échec définitif, ne lancer aucune troisième tentative automatique. L'utilisatrice peut saisir l'activité manuellement.
+- Éviter les doublons entre appareils et ne pas répéter le rappel après un import réussi.
+- Pour l'envoi externe, effectuer une seule tentative et enregistrer le marqueur durable anti-doublon avant de déclencher l'envoi. Si le résultat est incertain après une interruption, ne pas réessayer; le rappel peut donc être perdu plutôt que répété.
+- Conserver les détails des tentatives d'import pendant 7 jours après leur résolution. Les marqueurs empêchant les essais supplémentaires et les rappels en double, ainsi que les tombstones d'import, sont conservés jusqu'à la suppression du compte.
+
+À CONFIRMER : contenu initial du catalogue commun et valeurs initiales de pertinence de distance; critère opérationnel d'un changement majeur de nature d'un sport; détails techniques de normalisation, recherche et prévention transactionnelle des collisions; contenu exact du titre lorsque des champs facultatifs manquent; champs et mappage réellement disponibles depuis les fournisseurs, fréquence/déclencheurs compatibles avec leurs plateformes et éventuelle ambiguïté de correspondance. Les critères d'admissibilité d'une activité au rappel et le comportement d'un rappel déjà planifié si l'activité est ajoutée ou supprimée avant son envoi restent à définir. Les propriétés de l'empreinte de secours seront étudiées à partir des données fournisseur, sans hypothèse préalable. Le point d'ancrage technique de la fenêtre fixe de 15 minutes et le détail du traitement des tentatives restent à définir à l'implémentation; ils ne changent pas les limites d'envoi ci-dessus.
 
 ## Suivi du cycle — exigences V1
 
@@ -203,25 +236,31 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 
 - L'utilisatrice peut ajouter, modifier et corriger ses bilans quotidiens, y compris pour des dates historiques; les bilans quotidiens sont la source de vérité des données de saignement.
 - Le cycle commence au premier jour de véritable flux menstruel enregistré comme « Règles », jamais au spotting qui le précède.
-- Artemis déduit automatiquement les périodes à partir des déclarations de règles et les recalcule après chaque correction rétroactive des données de saignement, y compris pour les périodes déjà clôturées. Ces corrections recalculent également les phases, statistiques et prévisions qui en dépendent. Les utilisatrices ne créent, ne modifient et ne suppriment pas les périodes manuellement.
-- Une période peut rester ouverte malgré plusieurs jours sans flux déclaré. La règle des 7 jours porte sur les jours sans entrée « Règles »; une entrée « Spotting » ne l'interrompt pas. Si les règles sont de nouveau déclarées au plus 7 jours calendaires après le dernier jour de règles déclaré, la reprise appartient à la même période : par exemple, après un dernier jour déclaré le 1er décembre, une reprise le 8 décembre reste dans la même période. Une reprise le 9 décembre démarre une nouvelle période. La date de fin correspond au dernier jour de règles déclaré. Cette règle est une convention de regroupement des données, pas une conclusion médicale.
-- L'intervalle sans enregistrement ainsi regroupé reste dans la période et reçoit un indicateur discret dans le calendrier.
-- Le début du cycle, la durée de l'épisode de saignement, la durée des règles et les bornes de la période sont des notions distinctes : le cycle commence au premier jour de véritable flux; le spotting adjacent appartient au même épisode de saignement; la période se termine au dernier jour de règles déclaré. Le spotting, y compris lorsqu'il est adjacent après le flux, ne prolonge jamais les bornes de la période. Le spotting qui précède directement le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles. La modalité technique de représentation et de calcul de la durée de l'épisode reste à définir.
-- L'intensité des règles est facultative, stockée dans `daily_logs` uniquement lorsqu'une déclaration de règles est présente. L'interface utilise les libellés « Légère », « Moyenne » et « Abondante », correspondant respectivement aux valeurs numériques 1, 2 et 3 stockées en base.
-- Les règles et le spotting sont deux types distincts de saignement, enregistrés séparément. Un spotting isolé ne démarre pas une période et ne compte pas comme premier jour de règles. Un spotting directement adjacent aux règles (juste avant ou juste après, sans journée intermédiaire) appartient au même épisode de saignement. Le spotting qui précède le flux ne démarre ni le cycle ni la période menstruelle et ne compte pas dans la durée des règles; il compte dans la durée de l'épisode de saignement. Un spotting après le flux reste une entrée distincte et ne compte pas comme jour de règles dans les statistiques ni ne prolonge la période, qui se termine au dernier jour de règles déclaré. Un spotting séparé du flux par au moins un jour sans règles déclarées constitue un épisode distinct. Le spotting doit rester identifiable afin de distinguer les cas isolés, adjacents et distincts; il ne démarre pas à lui seul un cycle.
-- Dans le bilan quotidien, les choix proposés sont « Règles » et « Spotting ».
-- Sans entrée « Règles », le jour est considéré sans règles déclarées, même en l'absence de bilan quotidien. Cela ne signifie pas qu'aucun spotting ni autre saignement n'a été déclaré séparément, ni ne constitue une conclusion physiologique. L'absence de bilan laisse les autres données quotidiennes inconnues.
+- Une seule ligne de bilan quotidien existe par utilisatrice et date locale. La date métier est immuable après création; l'absence d'une déclaration signifie seulement qu'aucune déclaration n'a été enregistrée, et non qu'une absence physiologique est établie.
+- Les règles et le spotting peuvent être déclarés le même jour. L'intensité des règles est facultative, de 1 à 3, et n'est admise que si les règles sont déclarées.
+- Toute création ou modification transmet le fuseau IANA courant; le serveur calcule le jour local et refuse toute date postérieure à ce jour ou tout fuseau invalide sans valeur de remplacement. Les corrections rétroactives restent permises.
+- Avant d'appliquer une correction dont l'impact peut modifier les périodes, les limites d'un cycle ou les phases, demander confirmation et expliquer les conséquences possibles. Une correction sans impact sur ces calculs ne demande pas de confirmation.
+- Les modifications sources validées déclenchent immédiatement le recalcul des périodes, épisodes, cycles, phases, prévisions et statistiques affectés, y compris ceux de cycles terminés. Les anciennes prévisions sont remplacées; aucun historique visible des prévisions n'est conservé.
 
-À CONFIRMER : représentation des périodes déduites et des intervalles regroupés en mémoire; détails techniques du recalcul rétroactif et des dépendances entre périodes, phases, statistiques et prévisions; cas limites calendaires du calcul sur dates locales et traitement des événements horodatés; modalités techniques de représentation et de calcul de la durée d'un épisode de spotting, d'association des épisodes aux cycles et de stockage/calcul des indicateurs V1. Leur portée fonctionnelle est décidée : nombre moyen de jours de spotting par cycle, évolution au fil des cycles et nombre de cycles pris en compte, en tenant compte du moment du spotting; les épisodes impossibles à associer à un cycle restent dans l'historique mais sont exclus de la moyenne.
+### Périodes, épisodes de saignement et cycles
+
+- Une période peut rester ouverte pendant l'intervalle de regroupement sans nouvelles règles déclarées. Les jours de règles appartiennent à une même période tant que deux jours successifs avec règles sont séparés d'au plus 7 jours calendaires. Ainsi, le 1er puis le 8 décembre restent dans la même période; le 9 décembre commence une nouvelle période. Le spotting ne réinitialise pas ce délai. L'intervalle sans règles ainsi regroupé reçoit un indicateur discret dans le calendrier.
+- Une période commence au premier jour de véritable flux et se termine au dernier jour de véritable flux. Le spotting ne démarre pas le cycle, ne compte pas comme jour de règles et ne prolonge pas la période.
+- Les déclarations de saignement de jours calendaires directement consécutifs forment un épisode; un jour sans déclaration de saignement sépare deux épisodes. Le spotting directement adjacent aux règles appartient au même épisode, sans étendre la période.
+- L'association du spotting à un cycle s'effectue au niveau de l'épisode. Un épisode précédant les premières règles enregistrées reste non associé, sauf s'il est directement adjacent aux premières règles d'un nouveau cycle; cette règle vaut aussi pour le premier cycle. Un épisode entre deux périodes est associé chronologiquement au cycle correspondant. L'association au cycle encore en cours est provisoire et recalculée lorsque ses limites deviennent connues.
+- Un cycle commence au premier jour de véritable flux de sa période et se termine la veille du premier jour de véritable flux de la période suivante. Le cycle en cours n'a pas de date de fin réelle jusqu'à la déclaration des règles suivantes; une prévision ne le ferme jamais et ne transforme jamais une date estimée en date réelle.
+- La moyenne personnelle de durée des cycles exige au moins deux cycles terminés; le cycle en cours en est exclu.
 
 ### Phases et estimations
 
 - Le cycle comprend quatre phases : menstruelle, folliculaire, ovulatoire et lutéale.
-- Les estimations s'appuient sur l'historique personnel disponible; ne pas appliquer un cycle universel de 28 jours.
-- Les prédictions affichent leur incertitude et ne doivent pas être présentées comme certaines.
-- La fenêtre fertile et l'ovulation sont des estimations, jamais garanties et jamais présentées comme méthode contraceptive.
-- Toute date ou position d'ovulation calculée reste une estimation; le moment du spotting dans le cycle doit être présenté au regard de cette incertitude, sans le traiter comme une preuve d'ovulation.
+- La phase menstruelle peut être identifiée à partir des règles réellement déclarées. Aucune prévision personnalisée de phase future ou de règles n'est produite avant deux cycles terminés; aucune hypothèse universelle de 28 jours n'est utilisée.
+- La fenêtre ovulatoire, le jour estimé d'ovulation et la fenêtre fertile sont des notions distinctes. Les estimations sont présentées comme incertaines au moyen de plages de dates et de texte explicatif, sans score chiffré.
+- En cas de forte variabilité, les plages sont élargies et l'incertitude davantage explicitée; les prévisions personnalisées sont suspendues si les données ne permettent pas une estimation raisonnable.
+- La fenêtre fertile n'est jamais présentée comme une contraception. Le spotting n'est pas une preuve d'ovulation et toute estimation d'ovulation reste incertaine.
 - La saisie d'une ovulation confirmée n'est pas incluse en V1.
+
+Les algorithmes, seuils et paramètres médicaux des phases, de l'ovulation, de la fenêtre fertile, de la variabilité et des recommandations ne sont pas validés. Ils nécessitent des sources scientifiques et, lorsque pertinent, une validation médicale; ne pas inventer de seuil ou afficher une sortie qui en dépend avant cette validation.
 
 ### Représentation visuelle
 
@@ -248,18 +287,18 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Statistiques sportives V1 : nombre d'entraînements, durée totale et durée moyenne; répartition par sport et par intensité; comparaison par phase du cycle de la fréquence des entraînements (nombre de séances) et de leur durée.
 - Les résumés sportifs personnalisés décrivent les tendances observées sans en inventer la causalité. N'afficher statistiques, comparaisons ou résumés que lorsque les données satisfont les seuils de suffisance applicables; signaler lorsque les données sont limitées ou insuffisantes.
 - Afficher des graphiques de répartition des symptômes et des sports.
-- Ajouter des graphiques d'évolution consultables sur tout l'historique : les données liées au cycle et les symptômes évoluent par cycle; le sport et le bien-être évoluent par semaine ou par mois, et par cycle lorsque cela est pertinent. Prévoir un graphique distinct pour chaque indicateur.
+- Ajouter des graphiques d'évolution consultables sur tout l'historique : les données liées au cycle et les symptômes évoluent par cycle; le numéro du cycle est en abscisse et la mesure en ordonnée pour les graphiques longitudinaux cycliques. Le sport et le bien-être évoluent par semaine ou par mois, et par cycle lorsque cela est pertinent. Prévoir un graphique distinct pour chaque indicateur.
 - Utiliser des courbes pour les évolutions temporelles et des histogrammes pour les quantités. Harmoniser les couleurs des graphiques avec celles des phases du cycle.
 - Les graphiques sont interactifs : toucher un point ou une période affiche les détails disponibles pour les données correspondantes. Ne jamais convertir une donnée manquante en zéro; préserver les lacunes et expliquer lorsque les données sont insuffisantes pour afficher une évolution.
 - Rendre les graphiques accessibles avec leurs valeurs, légendes et libellés; l'information ne doit jamais dépendre uniquement des couleurs. Garder l'interface épurée, espacer les graphiques et les présenter dans une page à défilement vertical.
-- Tout changement effectivement enregistré dans les données sources qui affecte un indicateur déclenche l'actualisation automatique des graphiques, statistiques et résumés personnalisés concernés; une donnée manquante ne devient jamais zéro.
+- Après chaque sauvegarde, les statistiques et indicateurs concernés reflètent les dernières données enregistrées; un résultat périmé ne doit jamais être présenté comme actualisé. Une donnée manquante ne devient jamais zéro.
 - Permettre les comparaisons entre phases du cycle et entre cycles.
 - Proposer dans chacune des cinq sections les filtres temporels suivants : 1 mois, 3 mois, 6 mois, 12 mois et tout l'historique. La période sélectionnée par défaut est 3 mois.
 - Présenter un résumé hebdomadaire dans l'application.
-- Pour les statistiques cycliques (cycle, spotting et comparaisons par phase), afficher une observation disponible à partir de 2 cycles documentés avec un avertissement sur le faible nombre de cycles; avec moins de 2 cycles, ne pas afficher de moyenne cyclique personnalisée. Pour les statistiques non cycliques de bien-être et de sport, utiliser les périodes pertinentes définies pour l'indicateur (semaine ou mois) sans imposer un minimum de cycles.
+- Pour les statistiques cycliques (cycle, spotting et comparaisons par phase), afficher une observation disponible à partir de 2 cycles documentés avec un avertissement sur le faible nombre de cycles; avec moins de 2 cycles, ne pas afficher de moyenne cyclique personnalisée. La moyenne de durée des cycles exige toutefois deux cycles terminés; le cycle en cours en est exclu. Le cycle en cours peut contribuer aux autres statistiques qui ne nécessitent pas un cycle terminé. Pour les statistiques non cycliques de bien-être et de sport, utiliser les périodes pertinentes définies pour l'indicateur (semaine ou mois) sans imposer un minimum de cycles.
 - Distinguer une observation préliminaire d'une tendance récurrente : une observation comparable dans 2 cycles peut être présentée comme préliminaire; parler de tendance récurrente exige qu'elle soit observée dans au moins 3 cycles. Pour les indicateurs non cycliques, appliquer le même principe sur des périodes comparables : semaines pour les indicateurs hebdomadaires et mois pour les indicateurs mensuels (2 périodes pour une observation préliminaire, 3 pour une tendance récurrente). Ces seuils sont des règles de présentation produit; ils ne remplacent pas le minimum de données pertinentes propre à chaque indicateur.
 - Chaque indicateur doit également satisfaire son propre minimum de données pertinentes. Deux cycles documentés ne garantissent donc pas à eux seuls qu'une statistique soit suffisamment étayée. Lorsqu'une statistique n'est pas disponible faute de données suffisantes, l'expliquer clairement à l'utilisatrice.
-- Pour les statistiques de symptômes, compter uniquement les jours où la section symptômes du bilan est renseignée; une section explicitement complétée sans symptôme sélectionné compte aussi, tandis qu'une section non remplie reste inconnue et ne compte pas. De 0 à 4 jours renseignés, ne montrer aucune statistique personnalisée de symptômes; de 5 à 29 jours, afficher les statistiques avec un avertissement de données limitées; à partir de 30 jours, les afficher sans avertissement de faible quantité de journées renseignées. Ces seuils sont des règles produit et ne garantissent pas une fiabilité médicale ou statistique. Ils mesurent la quantité de données de symptômes; les comparaisons par phase restent soumises aux seuils de cycles et de suffisance propres à l'indicateur.
+- Pour les statistiques de symptômes, compter uniquement les jours comportant au moins une entrée de symptôme ou une déclaration explicite « Aucun symptôme ». Les jours sans entrée et sans déclaration restent inconnus et ne comptent pas; il n'existe pas d'état de section « terminée ». De 0 à 4 jours renseignés, ne montrer aucune statistique personnalisée de symptômes; de 5 à 30 jours inclus, afficher les statistiques avec un avertissement de données limitées; à partir de 31 jours, ne plus signaler une insuffisance sur ce seul critère. Ces seuils mesurent la quantité de données, sans garantir une fiabilité médicale ou statistique; les comparaisons par phase restent soumises aux seuils de cycles et de suffisance propres à l'indicateur.
 - Pour chaque symptôme, afficher sa fréquence, mesurée par le nombre de jours où il est déclaré, ainsi que son intensité moyenne. Calculer cette moyenne uniquement avec les intensités effectivement enregistrées les jours où ce symptôme est présent; ne pas assimiler l'absence du symptôme ou une intensité non renseignée à une intensité nulle.
 - Comparer, pour chaque symptôme, sa fréquence et son intensité moyenne entre les phases du cycle; indiquer dans quelles phases il est le plus fréquent et le plus intense. Présenter ces tendances comme des constats personnels explicables à partir des bilans et de l'historique disponibles. Ne pas les présenter comme des diagnostics, comme la preuve d'une cause hormonale ou comme la preuve que le symptôme est médicalement normal. Ne pas afficher une comparaison par phase lorsque les données pertinentes sont insuffisantes; en expliquer la raison.
 - Pour le spotting, afficher comme statistiques V1 le nombre moyen de jours de spotting par cycle, son évolution au fil des cycles et le nombre de cycles pris en compte. Tenir compte du moment où le spotting survient dans le cycle. Les épisodes qui ne peuvent pas être associés à un cycle restent visibles dans l'historique, mais sont exclus de la moyenne; ne pas leur attribuer un cycle par supposition.
@@ -300,21 +339,25 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Distinguer clairement les éléments issus de preuves scientifiques des tendances personnelles observées dans les données de l'utilisatrice. Ne pas présenter de causalité qui n'est pas démontrée.
 - Les suggestions sont dynamiques et ne sont affichées que lorsqu'elles sont pertinentes et suffisamment fondées. En afficher une seule à la fois; n'en afficher aucune si les données ou les preuves sont insuffisantes.
 
-À CONFIRMER : définition du cycle et des phases utilisée pour les comparaisons; minimum de données nécessaires par phase pour comparer la fréquence et l'intensité des symptômes; calcul des répartitions et gestion des données manquantes; méthode de calcul/présentation de l'intensité moyenne à partir des intensités enregistrées; règles, périmètre et validation des tests des recommandations; méthode d'association des épisodes de spotting à un cycle et calcul de la moyenne; minimum de données pertinentes propre à chaque indicateur autre que les seuils produit des statistiques de symptômes, et méthode pour déterminer la disponibilité des statistiques; critères médicaux et seuils éventuels des indications « habituel », « à surveiller » et « avis médical », à valider par un médecin, ainsi que les références fiables retenues; présentation des données justificatives et du message lorsque les données sont insuffisantes; contenu et période de référence du résumé hebdomadaire; limites calendaires des filtres.
+À CONFIRMER : algorithmes et paramètres scientifiques des phases et leur attribution aux dates; minimum de données nécessaires par phase pour comparer la fréquence et l'intensité des symptômes; calcul des répartitions et gestion des données manquantes; méthode de calcul/présentation de l'intensité moyenne à partir des intensités enregistrées; règles, périmètre et validation des tests des recommandations; minimum de données pertinentes propre à chaque indicateur autre que les seuils produit des statistiques de symptômes, et méthode pour déterminer la disponibilité des statistiques; critères médicaux et seuils éventuels des indications « habituel », « à surveiller » et « avis médical », à valider par un médecin, ainsi que les références fiables retenues; présentation des données justificatives et du message lorsque les données sont insuffisantes; contenu et période de référence du résumé hebdomadaire; limites calendaires des filtres.
 
 ## Notifications — exigences V1
 
 - Proposer quatre catégories : bilan quotidien, règles estimées, saisie sportive et insights personnalisés.
-- Chaque catégorie peut être activée ou désactivée séparément.
-- Une utilisatrice peut activer ou désactiver chaque catégorie indépendamment.
-- Un interrupteur général permet de désactiver ou réactiver toutes les notifications. Le désactiver ne modifie pas les préférences enregistrées par catégorie; les rétablir à la réactivation.
-- Artemis gère la planification et les horaires de ses notifications selon les règles de chaque catégorie; les notifications utilisent la langue sélectionnée dans l'application.
-- Pour le bilan quotidien, envoyer au maximum un rappel par jour.
+- L'interrupteur général et les quatre catégories sont activés par défaut. Expliquer les notifications après l'onboarding, puis demander l'autorisation système. Le réglage produit ne remplace jamais l'autorisation d'iOS ou Android.
+- Chaque catégorie se règle indépendamment. L'interrupteur général désactive ou réactive l'envoi sans modifier les réglages par catégorie; la réactivation restaure ces réglages.
+- Les préférences sont synchronisées entre appareils. La préférence générale n'est créée qu'à sa première modification; une préférence par catégorie n'est créée que lorsque cette catégorie est modifiée. À défaut de ligne, appliquer la valeur activée par défaut. L'autorisation OS demeure propre à l'appareil.
+- Utiliser la langue de l'application et le fuseau local. Les notifications ne sont envoyées que si l'interrupteur général, la catégorie et la permission système le permettent.
+- **Bilan quotidien :** proposer 20 h par défaut, heure configurable, au plus un rappel par jour, uniquement si aucune donnée du bilan correspondant n'a été renseignée ou modifiée. Une réponse partielle ou négative explicite compte comme renseignée; ouvrir le bilan sans le modifier ne compte pas.
+- Le système doit distinguer une modification réelle des réponses d'une simple ouverture, y compris si les réponses sont ensuite effacées; il n'existe pas d'état « terminé » du bilan.
+- **Règles estimées :** permettre jusqu'à trois rappels indépendants configurables de J-1 à J-10 avant la date estimée; défaut : un rappel à J-3, à 10 h locale.
+- **Insights :** envoyer seulement un insight pertinent si les données sont suffisantes, au maximum un par jour.
+- **Saisie sportive :** appliquer les règles et exclusions du « Rappel de saisie sportive » ci-dessus.
 - Le contenu des notifications est explicite; aucun mode discret n'est proposé en V1.
 - Ne pas fournir de boîte de notifications interne à l'application.
 - Respecter les autorisations accordées ou refusées par l'utilisatrice ainsi que les permissions, réglages et limites de notification d'iOS et d'Android.
 
-À CONFIRMER : règles et événements déclenchant chaque catégorie et horaires décidés par Artemis; textes exacts des notifications; comportement lorsque les permissions système sont refusées ou retirées; règles de fuseau horaire et de changement d'heure; comportement de l'interrupteur général en cas de refus ou révocation de la permission système.
+À CONFIRMER : possibilité de désactiver tous les rappels de règles estimées en réglant leur nombre à zéro; textes exacts des notifications; comportement d'interface lorsque les permissions système sont refusées ou retirées; traitement des changements de fuseau et d'heure d'été/hiver; ancrage de la fenêtre sportive de regroupement. Aucune notification ne contourne une permission système refusée ou révoquée.
 
 ## Accessibilité, erreurs et fiabilité des données
 
@@ -322,11 +365,11 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Assurer un contraste suffisant, prendre en charge le texte adaptable et prévoir des zones tactiles confortables.
 - Les graphiques doivent rester compréhensibles sans dépendre uniquement des couleurs.
 - Expliquer clairement les erreurs et permettre de réessayer l'action concernée.
-- Conserver les saisies qui n'ont pas encore été envoyées.
+- Pour éviter leur perte, les saisies non envoyées peuvent être conservées temporairement en mémoire dans l'interface. Elles ne sont jamais persistées localement de façon durable, mises en file d'attente hors ligne ni synchronisées ultérieurement.
 - Ne jamais afficher une confirmation de sauvegarde ou de synchronisation si l'opération n'a pas abouti.
 - Distinguer clairement les données réelles enregistrées des estimations affichées.
 
-À CONFIRMER : seuils de contraste et dimensions minimales des zones tactiles; comportement et annonces accessibles des graphiques; conservation des brouillons non soumis dans l'interface courante; modalités de nouvelle tentative explicite après vérification de l'état serveur; états d'interface distinguant envoi, échec, résultat à vérifier et confirmation serveur. Aucun brouillon n'est mis en file d'attente ni rejoué hors ligne.
+À CONFIRMER : seuils de contraste et dimensions minimales des zones tactiles; comportement et annonces accessibles des graphiques; méthode technique pour vérifier l'état serveur après une interruption avant de proposer une nouvelle tentative; états d'interface distinguant envoi, échec, résultat à vérifier et confirmation serveur. Aucun brouillon n'est persisté localement durablement, mis en file d'attente ni rejoué hors ligne. Après l'envoi d'une requête interrompue sans réponse certaine, ne pas confirmer le succès ni rejouer automatiquement; vérifier l'état serveur avant toute nouvelle tentative.
 
 ## Principes de présentation et de sécurité produit
 

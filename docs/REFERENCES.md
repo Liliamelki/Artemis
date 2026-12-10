@@ -1,6 +1,6 @@
 # Références scientifiques pour les décisions d’Artemis
 
-Ce document recense les publications examinées pour éclairer les décisions de suivi des saignements et des cycles consignées dans [`DECISIONS.md`](DECISIONS.md). Les conclusions ci-dessous résument la portée des sources; elles ne remplacent pas les décisions produit validées. En particulier, une convention de regroupement adoptée par Artemis n’est pas présentée comme une définition médicale.
+Ce document recense les publications examinées pour éclairer les règles de suivi des saignements et des cycles décrites dans [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md). Le statut des décisions et les choix techniques restent consignés dans [`DECISIONS.md`](DECISIONS.md). Les conclusions ci-dessous résument la portée des sources; elles ne remplacent pas les décisions produit validées. En particulier, une convention de regroupement adoptée par Artemis n’est pas présentée comme une définition médicale.
 
 ## Politique d'évaluation et de maintenance scientifique
 
@@ -18,7 +18,7 @@ Réviser les contenus scientifiques au moins une fois par an, vérifier les corr
 - **Titre exact :** “Contemporary evaluation of women and girls with abnormal uterine bleeding: FIGO Systems 1 and 2”.
 - **Année :** 2023 (publication en ligne le 4 août; *International Journal of Gynecology & Obstetrics*, 162, supplément 2, p. 29–42).
 - **Publication :** [DOI 10.1002/ijgo.14946](https://doi.org/10.1002/ijgo.14946) · [texte de l’éditeur](https://obgyn.onlinelibrary.wiley.com/doi/full/10.1002/ijgo.14946).
-- **Conclusions pertinentes pour Artemis :** FIGO System 1 décrit les saignements par fréquence, durée, régularité et volume, et distingue les saignements intermenstruels. La durée se compte en jours consécutifs de saignement, du début au dernier jour de flux, en incluant les saignements légers souvent appelés spotting. Cela éclaire la décision Artemis d’intégrer au même épisode un spotting directement adjacent aux règles et de le compter dans la durée, tout en le conservant comme donnée séparée.
+- **Conclusions pertinentes pour Artemis :** FIGO System 1 décrit les saignements par fréquence, durée, régularité et volume, et distingue les saignements intermenstruels. La durée se compte en jours consécutifs de saignement, en incluant les saignements légers souvent appelés spotting. Cela éclaire la décision Artemis d’intégrer un spotting directement adjacent aux règles dans la durée du même épisode, tout en le conservant comme donnée séparée. Selon la règle produit Artemis, ce spotting ne prolonge toutefois ni la durée des règles ni celle de la période menstruelle, qui reste bornée par les jours de véritable flux.
 - **Limites :** cette publication est une synthèse d’évaluation clinique des systèmes FIGO, pas une étude validant une règle informatique de regroupement ou le seuil Artemis de 7 jours. Elle ne détermine pas à elle seule comment classer tout spotting isolé ou adjacent dans un produit de suivi.
 
 ### Apple Women’s Health Study (mise en ligne en 2022)

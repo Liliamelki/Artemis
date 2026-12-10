@@ -1,6 +1,6 @@
 # Feuille de route Artemis
 
-Cette feuille de route ordonne les travaux selon leurs dépendances. Elle ne fixe ni dates ni estimations de durée. Les détails produit et techniques encore ouverts restent indiqués **À CONFIRMER**.
+Cette feuille de route ordonne les travaux selon leurs dépendances. Elle ne fixe ni dates ni estimations de durée. Les comportements fonctionnels validés sont canoniques dans [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md); le modèle logique et les étapes ouvertes sont dans [`ARCHITECTURE.md`](ARCHITECTURE.md). Cette feuille ne les redéfinit pas.
 
 ## Portes de progression V1
 
@@ -13,32 +13,27 @@ Cette feuille de route ordonne les travaux selon leurs dépendances. Elle ne fix
 ### Avant chaque fonctionnalité
 
 - **Compte et stockage personnel :** modèle Auth/profil, RLS et grants, cache isolé, suppression complète, reprise idempotente et révocation des sessions doivent être conçus avant les parcours de production.
-- **Cycle et spotting :** relations/date, règles de calcul et gestion des historiques insuffisants doivent être spécifiées; masquer les sorties dont les seuils ou critères médicaux ne sont pas validés.
+- **Cycle et spotting :** implémenter les déclarations quotidiennes distinctes et les périodes/phases calculées selon les conventions documentées; masquer les indications dont les critères médicaux ne sont pas validés.
 - **Sport :** valider un prototype de compatibilité HealthKit/Health Connect, le mappage, les permissions, la déduplication et le marqueur anti-réimport avant d'activer l'import automatique.
-- **Statistiques et recommandations :** définir les minima et tests par indicateur; ne livrer aucune sortie sans suffisance vérifiée.
-- **Notifications :** définir les déclencheurs, horaires planifiés par Artemis, persistance des réglages par catégorie/interrupteur global, permissions système et langue avant intégration.
+- **Statistiques et recommandations :** appliquer les seuils décidés et spécifier les minima restants par indicateur; ne livrer aucune sortie sans suffisance vérifiée.
+- **Notifications :** appliquer les règles et horaires validés; concevoir l'orchestration, les préférences persistées, les permissions système et les tests avant intégration.
 - **Contrôle des versions :** définir le service de version minimale, le comportement en cas d'indisponibilité et les règles d'obligation avant d'activer le blocage de versions.
 
 ### Avant la production
 
 La mise en production exige les critères d'acceptation de la Phase 9, les contrôles opérationnels de la Phase 10, la vérification des objectifs RPO/RTO et un test de restauration réussi en environnement isolé. Aucun seuil médical non validé ne peut être présenté comme une conclusion; les sorties concernées restent masquées.
 
-## Phase 1 — Recherches techniques et décisions restantes
+## Phase 1 — Conception technique et critères d'acceptation
 
-Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est validé; les détails d'implémentation restent **À CONFIRMER**.
+Les principales décisions fonctionnelles et le modèle logique V1 sont consolidés. Cette phase reste à réaliser avant toute persistance métier; elle ne rouvre pas les décisions validées.
 
-À mener avant de figer l'implémentation des données et des flux :
-
-- Détailler le schéma de données à partir de l'inventaire et des relations déjà établis dans `docs/ARCHITECTURE.md`, sans traiter les colonnes SQL comme décidées.
-- Définir les politiques RLS détaillées, les droits sur les contenus partagés, l'environnement serveur pour les opérations privilégiées et les exigences de suppression.
-- Appliquer la règle déjà décidée de lecture seule hors ligne et d'absence de file de mutations; définir l'idempotence et la réconciliation des requêtes en ligne interrompues ainsi que les conflits de suppression.
-- Réaliser un prototype de compatibilité Apple Health/Health Connect : permissions, champs/mappage, identifiants source, limites d'import automatique, déduplication et non-réimport après suppression.
-- Préciser les calculs de cycle et les seuils de suffisance propres à chaque indicateur; faire valider les critères médicaux avant d'afficher les indications de spotting, qui restent masquées jusque-là. Les seuils généraux de 2/3 périodes et les seuils produit de symptômes sont déjà décidés.
-- Définir les horaires et déclencheurs de notifications gérés par Artemis, les comportements liés aux permissions, ainsi que les détails de profil, contenus éditoriaux, retours et exigences de publication encore ouverts.
-- Choisir l'environnement serveur pour les opérations privilégiées et le contrôle de version minimale; FastAPI reste optionnel tant qu'un besoin concret ne le justifie pas.
-- Évaluer tout besoin concret de FastAPI en V1; ne pas l'ajouter par défaut.
-
-**Dépendance :** ces décisions alimentent la conception de la base, des accès, des interfaces entre couches et des parcours. Les inconnues non bloquantes peuvent rester ouvertes avec une portée explicitement limitée.
+- Produire le schéma physique PostgreSQL/Supabase et ses migrations versionnées à partir du modèle logique approuvé. Traduire les invariants de profil, bilans/symptômes, Journal, sports, entraînements, préférences et historique en clés, contraintes, index et opérations transactionnelles.
+- Définir les `GRANT`/RLS par rôle, table, opération et relation; appliquer le refus par défaut, `user_id` explicite et l'intégrité de propriété. Détailler les droits limités des catalogues communs et la fonction sécurisée de vérification via `admin_users`.
+- Arrêter le mécanisme serveur pour la suppression complète de compte, l'attribution transactionnelle des sports personnels, la purge/tombstones/snapshots, les imports de santé et les rappels sportifs idempotents.
+- Définir l'idempotence et la réconciliation des requêtes en ligne interrompues, la résolution des conflits et la protection du cache; aucune mutation hors ligne ni file d'attente.
+- Prototyper les capacités iOS/Android d'import Apple Health/Health Connect et confirmer les champs, identifiants source, déduplication et permissions sans assumer de capacités non vérifiées.
+- Trancher les points encore ouverts répertoriés dans [`ARCHITECTURE.md`](ARCHITECTURE.md), en distinguant modèle logique, schéma physique, implémentation et production. Les indications médicales restent masquées jusqu'à validation appropriée.
+- FastAPI reste optionnel; ne pas l'ajouter sans besoin métier concret. Le rôle futur du prototype Vite et `training_tracker` reste à confirmer.
 
 ## Phase 2 — Fondations, base de données et sécurité
 
@@ -52,72 +47,82 @@ Le choix cloud-first avec Supabase PostgreSQL comme source de vérité est valid
 - Garder les clés privilégiées, dont `service_role`, hors du mobile; exécuter les opérations privilégiées côté serveur.
 - Définir le cache de lecture protégé et isolé par compte, les états d'une requête en cours/échouée/au résultat inconnu, et la réconciliation en ligne après interruption; ne créer aucune file locale de mutations.
 
-**À CONFIRMER :** détails physiques du schéma, grants/RLS et tests négatifs, service serveur privilégié, configuration de cache protégé, protocole d'idempotence/réconciliation des requêtes interrompues, et offre/rétention de sauvegarde compatible avec les objectifs approuvés.
+**Sortie attendue :** modèle physique revu, politiques de permissions documentées, parcours transactionnels et tests d'acceptation spécifiés. La configuration de production et l'offre de sauvegarde restent des travaux ultérieurs.
 
 ## Phase 3 — Authentification et profil
 
 **Dépend de :** fondations Supabase Auth, données privées et RLS de la Phase 2.
 
 - Implémenter inscription par courriel/mot de passe, confirmation obligatoire du courriel, mot de passe d'au moins 10 caractères, réinitialisation et session persistante.
-- Créer le profil avec nom obligatoire et âge facultatif; permettre sa modification.
-- Ajouter les préférences personnalisables de langue, unités et thème, ainsi que le tutoriel facultatif.
+- Créer automatiquement le profil à l'inscription avec nom obligatoire et tranche d'âge facultative; synchroniser le nom modifiable.
+- Ajouter les préférences de langue et d'unités; synchroniser les réglages globaux/par catégorie de notifications selon les règles de création différée. Le thème reste local.
 - Mettre en œuvre la suppression sécurisée du compte couvrant toutes les données personnelles de l'utilisatrice.
 - Fournir la déconnexion manuelle et révoquer les sessions actives lors de la suppression du compte.
 
 La gestion des appareils connectés et la 2FA ne sont pas incluses en V1; elles sont prévues en V2.
 
-**À CONFIRMER :** champs de profil au-delà du nom et de l'âge, options d'unités, détails de persistance/renouvellement de session et procédure de suppression, notamment sa propagation aux sauvegardes et la révocation effective des sessions.
+**À CONFIRMER :** détails physiques des champs système du profil, persistance/renouvellement de session, orchestrateur serveur de suppression et révocation effective des sessions.
 
 ## Phase 4 — Cycle, bilans quotidiens et symptômes
 
 **Dépend de :** Phase 3, et des règles de stockage, relations et dates décidées en Phase 1.
 
-- Implémenter la saisie, modification et suppression rétroactives des périodes, de leurs jours et du spotting, en préservant leur distinction.
-- Appliquer les règles d'intégrité : pas de chevauchement de périodes; jours de règles rattachés à leur période; bilan quotidien unique par utilisatrice et par date.
-- Ajouter le bilan quotidien progressif pour sommeil (durée), humeur, stress, énergie et saignement; traiter les données non renseignées comme inconnues selon les règles produit.
-- Mettre en place le catalogue de symptômes, leurs intensités, plusieurs symptômes par jour sans doublon, et les favoris personnels sans effacer l'historique.
+- Implémenter les déclarations quotidiennes distinctes de règles et de spotting; calculer les périodes, épisodes, cycles et phases, puis associer le spotting aux cycles au niveau des épisodes conformément aux règles établies, sans tables de données dérivées faisant autorité.
+- Appliquer les règles de regroupement et les dates locales immuables établies; le serveur valide le fuseau IANA à chaque mutation et refuse explicitement les dates futures ou un fuseau invalide.
+- Garantir par transaction l'unicité `(user_id, local_date)`, le verrouillage des écritures d'une même utilisatrice, les révisions ligne/champ/globales, la fusion des champs distincts, le signalement des conflits et la revalidation d'un aperçu rétroactif devenu obsolète.
+- Recalculer immédiatement les résultats dérivés concernés après une correction rétroactive confirmée; ne créer aucune table de périodes, épisodes, cycles, phases ou prévisions faisant autorité.
+- Ajouter le bilan progressif pour sommeil (durée), humeur, stress, énergie et saignement; toute donnée non renseignée reste inconnue. Aucun bouton de suppression complète du bilan.
+- Mettre en place le catalogue commun des symptômes, les intensités obligatoires, favoris privés et l'état « Aucun symptôme » explicite, distinct de l'inconnu; pas d'état « section terminée ».
 - Ajouter les phases et estimations fondées sur l'historique individuel, l'affichage de l'incertitude et le cercle lumineux. Ne pas utiliser un cycle universel de 28 jours ni présenter les estimations comme garanties.
 - Masquer les indications de spotting et toute sortie dépendant de critères médicaux ou de seuils non validés; afficher uniquement les résultats dont les règles et la suffisance sont approuvées.
 
-**À CONFIRMER :** libellés des échelles, modèle temporel, relations exactes entre bilans et entrées de saignement/symptômes, règles d'estimation et contenu/catégories du catalogue.
+**À CONFIRMER :** libellés et ordre des échelles, contenu initial du catalogue symptômes, algorithmes et seuils médicaux/scientifiques et minima de suffisance propres aux indicateurs. Les limites des périodes, épisodes, cycles, associations du spotting, dates locales et validations futures sont décidées; les cas limites correspondants doivent être couverts par des tests.
 
 ## Phase 5 — Sport et intégrations santé
 
 **Dépend de :** compte/RLS de la Phase 3, fondations de synchronisation de la Phase 2 et décisions d'intégration de la Phase 1.
 
-- Implémenter les activités manuelles avec catalogue de sports, choix « Autre », date/heure et durée obligatoires, intensité facultative et distance conditionnelle.
+- Implémenter les entraînements avec référence obligatoire à un sport commun ou personnel, sans sport libre ponctuel; la variante facultative est un texte libre par entraînement.
+- Appliquer les types et validations décidés : instant UTC affiché localement, pas d'activité future, durée strictement positive, distance `NULL` ou strictement positive en mètres et intensité facultative sur cinq niveaux. Les sports personnels héritent de la pertinence de distance de leur catégorie.
+- Créer les catégories, sports, traductions et synonymes communs séparés; ajouter le catalogue personnel privé avec trois slots fixes, désactivation réversible, suppression récupérable 30 jours, réservation du nom, récupération sous condition et purge avec tombstone/snapshot si l'historique le requiert.
+- Garantir en base/transaction les slots, les doublons normalisés et les collisions aux créations/renommages, y compris face aux traductions et synonymes communs.
 - Ajouter les historiques calendrier et liste, filtres, consultation, modification et suppression, ainsi que l'identification de la source.
 - Intégrer Apple Health sur iOS et Health Connect sur Android après autorisation et importer automatiquement toutes les activités compatibles accessibles.
-- Dédupliquer les activités importées, identifier leur source, et empêcher le réimport après une suppression dans Artemis. Les modifications/suppressions dans Artemis ne doivent pas modifier les données de la source; afficher « Modifié » après modification et ne jamais écraser silencieusement une modification manuelle.
+- Implémenter les rappels sportifs après deux échecs définitifs maximum : attendre deux heures après la fin de l'entraînement, regrouper dans une fenêtre fixe de 15 minutes les rappels associés aux activités admissibles, limiter à un rappel par activité, ne lancer aucun troisième essai automatique et enregistrer le marqueur anti-doublon avant l'unique tentative d'envoi externe.
+- Dédupliquer les activités importées par une identité source durable unique; séparer les tentatives conservées sept jours après résolution des tombstones et marqueurs conservés jusqu'à suppression du compte. Rendre la suppression/tombstone atomiques face aux imports concurrents.
+- Fusionner les modifications concurrentes de champs distincts avec `workout_field_versions`; présenter les conflits de même champ. Les modifications/suppressions dans Artemis ne doivent pas modifier la source; une modification de source n'écrase pas une activité déjà modifiée localement et une disparition à la source ne supprime pas l'entraînement.
+- Sur Health Connect, utiliser l'historique accessible par défaut sans permission historique supplémentaire et afficher la période réellement importable.
 - Conserver l'ID du catalogue lors d'un renommage; créer un nouvel ID pour un changement majeur de nature; préserver l'historique à la désactivation.
 
 V1 exclut fréquence cardiaque, calories, notes et plans d'entraînement.
 Le suivi GPS avancé est prévu en V2.
 
-**À CONFIRMER :** catalogue initial et définition opérationnelle d'un changement majeur, unités, sports autorisant la distance, mapping/identifiants des fournisseurs, fréquence et déclencheurs de l'import automatique, conservation des marqueurs anti-réimport, filtres et résolution des conflits.
+**À CONFIRMER :** contenu initial du catalogue, critère opérationnel d'un changement majeur, valeurs initiales de pertinence de distance, capacités/champs/unités des fournisseurs, propriétés de l'empreinte de secours à déterminer après examen des données réelles, critères d'admissibilité d'une activité au rappel, comportement des rappels déjà planifiés si l'activité est ajoutée ou supprimée et détails d'ordonnancement. Les règles de distance, d'identité durable, de conflit et de non-réimport ne sont pas à rouvrir.
 
 ## Phase 6 — Journal personnel
 
 **Dépend de :** fondations de données privées/RLS et compte des Phases 2–3.
 
-- Implémenter plusieurs entrées texte libre par jour, sans titre ni catégorie, consultables, modifiables et supprimables.
+- Implémenter plusieurs entrées texte libre par jour sans titre, catégorie, mise en forme ni pièce jointe; sauvegarde explicite, 10 000 caractères, date locale avec rétroactivité, modification et suppression définitive après confirmation.
+- Charger à l'ouverture, conserver temporairement les entrées en mémoire, présenter la chronologie regroupée par date avec heure de création et limiter la recherche aux entrées chargées; aucune copie persistante supplémentaire sur l'appareil.
 - Garantir que chaque entrée appartient exclusivement à son utilisatrice.
 - Maintenir une séparation stricte du journal : aucune utilisation de son contenu dans les statistiques, recommandations ou autres analyses; aucune analyse IA du journal en V1.
 - Prévoir seulement la possibilité architecturale d'ajouter photos et catégories en V2; ne pas inclure ces fonctions en V1.
 
-**À CONFIRMER :** longueur du texte, conservation, suppression définitive et limites éventuelles des futurs ajouts V2.
+**À CONFIRMER :** décompte Unicode, acceptation de texte vide, dates futures, pagination, heure affichée après changement de fuseau et articulation avec les sauvegardes. Ces détails ne modifient pas les règles fonctionnelles validées.
 
 ## Phase 7 — Statistiques et recommandations
 
 **Dépend de :** données structurées fiables des Phases 4–5 et séparation du journal de la Phase 6.
 
-- Construire courbes sommeil/humeur/stress/énergie, répartitions symptômes/sports, comparaisons entre phases et cycles, filtres 1/3/6/12 mois ou tout l'historique, et résumé hebdomadaire.
+- Construire les statistiques, graphiques et résumés prévus par [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md), avec filtres 1/3/6/12 mois ou tout l'historique.
+- Appliquer 2 périodes comparables pour l'observation préliminaire et 3 pour la tendance récurrente; pour les symptômes, compter uniquement les journées renseignées (0–4 : ne rien afficher, 5–30 inclus : avertissement, 31+ : sans avertissement fondé sur la quantité seule).
 - Produire des recommandations individuelles à partir de règles explicables et testées.
 - Présenter pour chaque recommandation les données justificatives et le nombre d'observations.
 - Ne rien recommander si les données sont insuffisantes et expliquer pourquoi.
 - Exclure le journal. Éviter causalité, diagnostic et généralisation; distinguer les résultats dérivés des données réelles.
 
-**À CONFIRMER :** sources exactes par indicateur, règles et seuils de suffisance, validation des règles, présentation des justifications et contenu du résumé. Aucune table dédiée aux statistiques n'est décidée.
+**À CONFIRMER :** sources et seuils propres à chaque indicateur, revue et validation scientifique, données justificatives et contenu/période du résumé. Aucune table dédiée aux statistiques n'est décidée.
 
 ## Phase 8 — Bibliothèque, retours et notifications
 
@@ -126,9 +131,11 @@ Le suivi GPS avancé est prévu en V2.
 - Héberger la bibliothèque dans Supabase, avec articles français/anglais dont la langue est indiquée, catégories prévues et modification sans mise à jour de l'application.
 - Garder la nutrition en V1 éducative uniquement; ne pas ajouter de favoris d'articles en V1.
 - Ajouter dans les paramètres les espaces Suggestions et Support; séparer leurs retours des données de santé.
-- Implémenter les quatre catégories de notifications configurables séparément et l'interrupteur général qui préserve leurs préférences, avec horaires planifiés et gérés par Artemis, textes dans la langue de l'application, au plus un rappel quotidien pour le bilan, contenu explicite, sans boîte interne ni mode discret en V1, en respectant les permissions et limites iOS/Android.
+- Implémenter quatre catégories activées par défaut et l'interrupteur général indépendant; synchroniser les réglages en ne créant leur ligne qu'à la première modification.
+- Appliquer les règles horaires validées : bilan à 20 h par défaut et seulement sans donnée renseignée/modifiée; règles estimées jusqu'à trois rappels J-1 à J-10, défaut un à J-3 10 h; insights pertinents au plus un par jour; rappels sportifs selon la Phase 5.
+- Respecter langue et fuseau locaux, permission système, contenu explicite, aucun mode discret ni boîte de réception interne.
 
-**À CONFIRMER :** catégories et processus éditorial de la bibliothèque, rôles d'édition, collecte/réponse/conservation des retours, adresse courriel de support à ajouter, règles de planification et textes des notifications, comportement quand les permissions sont refusées.
+**À CONFIRMER :** zéro rappel de règles autorisé ou non, textes exacts, comportement d'interface après refus/révocation système, changement d'heure/fuseau, catégories et processus éditorial, collecte/réponse/conservation des retours et adresse de support.
 
 ## Phase 9 — Tests, accessibilité, traductions et bêta
 
@@ -138,6 +145,10 @@ La vérification accompagne chaque phase; cette étape consolide les tests d'int
 - **Suppression de compte :** prouver l'idempotence, l'état « en cours », les reprises après échec, la suppression des lignes/Auth/Storage concernés, le nettoyage du cache et la révocation des sessions. Vérifier qu'une requête utilisant un JWT déjà émis ne redonne pas accès après confirmation de suppression, et que la restauration ne réactive pas le compte.
 - **Sauvegardes/restauration :** réussir un test automatisé isolé sur données synthétiques, vérifier intégrité et RLS restaurées, alertes d'échec/retard, et mesurer RPO/RTO. Vérifier qu'une restauration complète en production exige l'approbation explicite de la propriétaire; aucune restauration partielle automatisée en V1. Contrôler que l'audit ne contient aucune donnée privée et que les utilisatrices affectées sont informées.
 - **Notifications :** tester les quatre catégories, l'interrupteur global sans perte des préférences par catégorie, la langue de l'application, les horaires/règles Artemis, le plafond d'un rappel quotidien du bilan et les refus/révocations des permissions système.
+- **Bilan et symptômes :** tester les états avec symptômes / sans symptôme déclaré / inconnu; exclusivité et atomicité des opérations; recalcul rétroactif et absence d'état « terminé ».
+- **Journal :** tester la limite de 10 000 caractères, sauvegarde explicite, dates/modifications, suppression définitive après confirmation, isolation RLS, non-persistance locale et exclusion complète des calculs.
+- **Sports :** tester unicité/quota des trois slots en concurrence; normalisation des doublons et collisions aux renommages; réservation 30 jours; récupération slot plein; snapshots/tombstones et purge avec/sans entraînements référents.
+- **Rappels sportifs :** tester deux échecs définitifs distincts, exclusion des états incertains, attente de deux heures, regroupement, non-duplication interappareils et retrait avant envoi.
 - **Mises à jour :** vérifier la version minimale côté serveur pour chaque plateforme/canal, le blocage des versions trop anciennes, la mise à jour obligatoire en cas de sécurité critique, les avis facultatifs non répétitifs, et la page « À propos » (version installée/minimale, nouveautés, crédits). Tester aussi l'indisponibilité du service de version selon le comportement qui aura été décidé.
 - Vérifier les règles métier, imports/dédoublonnage, conflits de modifications en ligne, états de requêtes en cours/échouées/au résultat inconnu et absence de toute file/relecture automatique hors ligne.
 - Valider les parcours sur iOS et Android.
@@ -171,6 +182,6 @@ La vérification accompagne chaque phase; cette étape consolide les tests d'int
 
 ## État et bloqueurs connus
 
-Le mobile a une structure Expo Router, navigation et thème, mais les domaines de suivi sont des placeholders. Supabase/Auth/RLS et la persistance métier ne sont pas encore implémentés. Le backend FastAPI ne fournit actuellement que `GET /health`; le prototype web et `training_tracker` n'ont pas de rôle cible confirmé.
+Le dépôt contient une fondation Expo Router et un prototype local de bilan quotidien, mais pas de persistance métier. Le prototype du bilan ne correspond pas encore à la règle validée de déclaration de l'absence de symptômes; Cycle, Sport, Journal et Statistiques ne sont pas implémentés. Supabase/Auth/RLS ne sont pas configurés dans le dépôt. Le backend FastAPI ne fournit actuellement que `GET /health`; le prototype web et `training_tracker` n'ont pas de rôle cible confirmé.
 
-Les détails de stockage/suppression, schéma et RLS, calculs de cycle et recommandations, intégrations santé, politique de synchronisation, exigences de conformité et rôle des composants secondaires restent **À CONFIRMER**.
+Le schéma physique, les règles RLS/GRANT détaillées, les intégrations santé, la politique technique de synchronisation, les minima statistiques par indicateur, les choix de production/conformité et le rôle des composants secondaires restent à réaliser ou **À CONFIRMER** comme indiqué dans [`ARCHITECTURE.md`](ARCHITECTURE.md). Les règles fonctionnelles déjà présentes dans [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) ne sont pas des bloqueurs à rouvrir.
