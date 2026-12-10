@@ -149,7 +149,7 @@ export default function HomeScreen() {
               ]}
             >
               Chaque cycle est unique. Apprendre à connaître
-              le sien, c'est aussi apprendre à connaître son corps.
+              le sien, c’est aussi apprendre à connaître son corps.
             </Text>
 
             <Link href="/explore" asChild>

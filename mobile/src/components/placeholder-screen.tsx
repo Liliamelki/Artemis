@@ -1,7 +1,6 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 
-import { SectionColors } from '@/constants/theme';
 import { ScreenContainer } from '@/components/layout/screen-container';
 import { useAppTheme } from '@/contexts/theme-context';
 

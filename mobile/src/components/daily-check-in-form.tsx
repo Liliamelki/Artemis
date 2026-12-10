@@ -4,6 +4,15 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/screen-container';
 import { useAppTheme } from '@/contexts/theme-context';
+import {
+  confirmNoSymptoms,
+  toggleNoSymptoms,
+  type SymptomResponse,
+} from '@/features/daily-check-in/symptom-response';
+import {
+  getSymptomResponseForDay,
+  saveSymptomResponse,
+} from '@/features/daily-check-in/symptom-response-store';
 
 const bleedingIntensityOptions = [
   { label: 'Légère', value: 1 },
@@ -12,7 +21,6 @@ const bleedingIntensityOptions = [
 ] as const;
 
 type BleedingIntensity = (typeof bleedingIntensityOptions)[number]['value'];
-type SymptomSectionStatus = 'unanswered' | 'completed-without-symptoms';
 type CalendarMonth = {
   year: number;
   month: number;
@@ -454,8 +462,12 @@ export function DailyCheckInForm() {
   const [hasSpotting, setHasSpotting] = useState(false);
   const [bleedingIntensity, setBleedingIntensity] =
     useState<BleedingIntensity | null>(null);
-  const [symptomSectionStatus, setSymptomSectionStatus] =
-    useState<SymptomSectionStatus>('unanswered');
+  const [symptomResponse, setSymptomResponse] =
+    useState<SymptomResponse>(() =>
+      getSymptomResponseForDay(getLocalDateKey(new Date()))
+    );
+  const [confirmingNoSymptoms, setConfirmingNoSymptoms] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState(() =>
     getLocalDateKey(new Date())
   );
@@ -467,6 +479,34 @@ export function DailyCheckInForm() {
     if (!nextHasPeriod) {
       setBleedingIntensity(null);
     }
+  }
+
+  function toggleNoSymptomsDeclaration() {
+    const transition = toggleNoSymptoms(symptomResponse);
+
+    if (transition.requiresConfirmation) {
+      setConfirmingNoSymptoms(true);
+      return;
+    }
+
+    setSymptomResponse(transition.next);
+    setSaveMessage(null);
+  }
+
+  function selectDate(dateKey: string) {
+    setSelectedDate(dateKey);
+    setSymptomResponse(getSymptomResponseForDay(dateKey));
+    setConfirmingNoSymptoms(false);
+    setSaveMessage(null);
+  }
+
+  function saveSymptoms() {
+    saveSymptomResponse(selectedDate, symptomResponse);
+    setSaveMessage(
+      symptomResponse.kind === 'unknown'
+        ? 'La réponse a été effacée; cette journée reste inconnue.'
+        : 'Réponse enregistrée en mémoire pour ce prototype.'
+    );
   }
 
   return (
@@ -507,8 +547,8 @@ export function DailyCheckInForm() {
           Prototype — saisie temporaire
         </Text>
         <Text style={[styles.detail, { color: colors.textSecondary }]}>
-          Toutes les saisies sont temporaires. Rien n’est enregistré ni
-          synchronisé.
+          Aucune donnée n’est enregistrée durablement ni synchronisée. La
+          réponse sur les symptômes est gardée en mémoire pour ce prototype.
         </Text>
       </View>
 
@@ -519,7 +559,7 @@ export function DailyCheckInForm() {
         </Text>
         <DateSelector
           selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
+          onSelectDate={selectDate}
         />
       </FormSection>
 
@@ -592,23 +632,60 @@ export function DailyCheckInForm() {
           Catalogue de symptômes : À définir. Aucun choix n’est disponible
           dans ce prototype.
         </Text>
-        <Text style={[styles.fieldTitle, { color: colors.text }]}>
-          État de la section
+        <Text style={[styles.detail, { color: colors.textSecondary }]}>
+          Sans déclaration explicite, l’état reste inconnu.
         </Text>
         <View style={styles.choices}>
           <ChoiceButton
-            label="Non renseignée"
-            selected={symptomSectionStatus === 'unanswered'}
-            onPress={() => setSymptomSectionStatus('unanswered')}
-          />
-          <ChoiceButton
-            label="Complétée sans symptôme"
-            selected={symptomSectionStatus === 'completed-without-symptoms'}
-            onPress={() =>
-              setSymptomSectionStatus('completed-without-symptoms')
-            }
+            label="Aucun symptôme"
+            selected={symptomResponse.kind === 'none'}
+            onPress={toggleNoSymptomsDeclaration}
           />
         </View>
+        {confirmingNoSymptoms && (
+          <View style={styles.confirmation}>
+            <Text style={[styles.detail, { color: colors.text }]}>
+              Déclarer « Aucun symptôme » supprimera les symptômes déjà
+              sélectionnés.
+            </Text>
+            <View style={styles.choices}>
+              <ChoiceButton
+                label="Annuler"
+                selected={false}
+                onPress={() => setConfirmingNoSymptoms(false)}
+              />
+              <ChoiceButton
+                label="Confirmer"
+                selected={false}
+                onPress={() => {
+                  setSymptomResponse(confirmNoSymptoms());
+                  setConfirmingNoSymptoms(false);
+                  setSaveMessage(null);
+                }}
+              />
+            </View>
+          </View>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={saveSymptoms}
+          style={[
+            styles.saveButton,
+            { backgroundColor: colors.backgroundSelected },
+          ]}
+        >
+          <Text style={[styles.saveButtonText, { color: colors.text }]}>
+            Enregistrer la réponse symptômes
+          </Text>
+        </Pressable>
+        {saveMessage && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.detail, { color: colors.textSecondary }]}
+          >
+            {saveMessage}
+          </Text>
+        )}
       </FormSection>
     </ScreenContainer>
   );
@@ -685,6 +762,9 @@ const styles = StyleSheet.create({
   fieldGroup: {
     gap: 10,
   },
+  confirmation: {
+    gap: 10,
+  },
   fieldTitle: {
     fontSize: 15,
     lineHeight: 22,
@@ -698,6 +778,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+  },
+  saveButton: {
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+  },
+  saveButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   pendingLabel: {
     fontSize: 13,

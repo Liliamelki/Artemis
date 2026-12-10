@@ -1,4 +1,5 @@
 
+import { forwardRef } from 'react';
 import {
   Tabs,
   TabList,
@@ -12,6 +13,7 @@ import {
   Pressable,
   View,
   StyleSheet,
+  type ViewInstance,
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -49,14 +51,13 @@ export default function AppTabs() {
   );
 }
 
-function TabButton({
-  children,
-  isFocused,
-  ...props
-}: TabTriggerSlotProps) {
-  return (
+const TabButton = forwardRef<
+  ViewInstance,
+  Omit<TabTriggerSlotProps, 'ref'>
+>(({ children, isFocused, ...props }, ref) => (
     <Pressable
       {...props}
+      ref={ref}
       style={[
         styles.tabButton,
         isFocused && styles.activeTabButton,
@@ -69,18 +70,26 @@ function TabButton({
         {children}
       </ThemedText>
     </Pressable>
-  );
-}
+));
 
-function CustomTabList(props: TabListProps) {
-  return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView style={styles.tabList}>
-        {props.children}
-      </ThemedView>
-    </View>
-  );
-}
+TabButton.displayName = 'TabButton';
+
+const CustomTabList = forwardRef<
+  ViewInstance,
+  Omit<TabListProps, 'ref'>
+>(({ children, style, ...props }, ref) => (
+  <View
+    {...props}
+    ref={ref}
+    style={[styles.tabListContainer, style]}
+  >
+    <ThemedView style={styles.tabList}>
+      {children}
+    </ThemedView>
+  </View>
+));
+
+CustomTabList.displayName = 'CustomTabList';
 
 const styles = StyleSheet.create({
   tabListContainer: {

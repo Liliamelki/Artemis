@@ -21,15 +21,15 @@ Cette feuille de route ordonne les travaux selon leurs dépendances. Elle ne fix
 
 ### Avant la production
 
-La mise en production exige les critères d'acceptation de la Phase 9, les contrôles opérationnels de la Phase 10, la vérification des objectifs RPO/RTO et un test de restauration réussi en environnement isolé. Aucun seuil médical non validé ne peut être présenté comme une conclusion; les sorties concernées restent masquées.
+La mise en production exige les critères d'acceptation de la Phase 9, les contrôles opérationnels de la Phase 10, la vérification des objectifs RPO/RTO et un test de restauration réussi en environnement isolé. La collecte de recherche est bloquée jusqu'à validation juridique du consentement, de son périmètre et des exigences applicables aux mineures dans les marchés visés. Aucun seuil médical non validé ne peut être présenté comme une conclusion; les sorties concernées restent masquées.
 
 ## Phase 1 — Conception technique et critères d'acceptation
 
 Les principales décisions fonctionnelles et le modèle logique V1 sont consolidés. Cette phase reste à réaliser avant toute persistance métier; elle ne rouvre pas les décisions validées.
 
-- Produire le schéma physique PostgreSQL/Supabase et ses migrations versionnées à partir du modèle logique approuvé. Traduire les invariants de profil, bilans/symptômes, Journal, sports, entraînements, préférences et historique en clés, contraintes, index et opérations transactionnelles.
+- Produire le schéma physique PostgreSQL/Supabase et ses migrations versionnées à partir du modèle logique approuvé. Traduire les invariants de profil, bilans/symptômes, Journal, sports, entraînements, préférences, consentement de recherche et historique en clés, contraintes, index et opérations transactionnelles.
 - Définir les `GRANT`/RLS par rôle, table, opération et relation; appliquer le refus par défaut, `user_id` explicite et l'intégrité de propriété. Détailler les droits limités des catalogues communs et la fonction sécurisée de vérification via `admin_users`.
-- Arrêter le mécanisme serveur pour la suppression complète de compte, l'attribution transactionnelle des sports personnels, la purge/tombstones/snapshots, les imports de santé et les rappels sportifs idempotents.
+- Concevoir l'orchestration serveur de suppression de compte selon les décisions validées : blocage immédiat, reprises idempotentes jusqu'à purge complète et registre externe minimal indépendant de la base restaurable. Définir les détails physiques/opérationnels encore ouverts, sans rouvrir ces exigences. Finaliser aussi l'attribution transactionnelle des sports personnels, la purge/tombstones/snapshots, les imports santé et les rappels sportifs idempotents.
 - Définir l'idempotence et la réconciliation des requêtes en ligne interrompues, la résolution des conflits et la protection du cache; aucune mutation hors ligne ni file d'attente.
 - Prototyper les capacités iOS/Android d'import Apple Health/Health Connect et confirmer les champs, identifiants source, déduplication et permissions sans assumer de capacités non vérifiées.
 - Trancher les points encore ouverts répertoriés dans [`ARCHITECTURE.md`](ARCHITECTURE.md), en distinguant modèle logique, schéma physique, implémentation et production. Les indications médicales restent masquées jusqu'à validation appropriée.
@@ -44,6 +44,7 @@ Les principales décisions fonctionnelles et le modèle logique V1 sont consolid
 - Configurer Supabase Auth, les identifiants utilisateurs et une RLS stricte pour toutes les données personnelles afin que chaque utilisatrice n'accède qu'aux siennes.
 - Définir des règles d'accès distinctes pour les contenus partagés et les données privées.
 - Isoler les données du journal et les retours des données de santé; exclure le journal des pipelines statistiques et analytiques.
+- Appliquer le consentement facultatif explicite à toute collecte de recherche, exclure le Journal et garantir l'anonymisation irréversible avant l'analyse collective; au retrait, arrêter la collecte et supprimer les données individuelles identifiables, puis supprimer les données identifiables ou pseudonymisées à la suppression du compte.
 - Garder les clés privilégiées, dont `service_role`, hors du mobile; exécuter les opérations privilégiées côté serveur.
 - Définir le cache de lecture protégé et isolé par compte, les états d'une requête en cours/échouée/au résultat inconnu, et la réconciliation en ligne après interruption; ne créer aucune file locale de mutations.
 
@@ -55,6 +56,7 @@ Les principales décisions fonctionnelles et le modèle logique V1 sont consolid
 
 - Implémenter inscription par courriel/mot de passe, confirmation obligatoire du courriel, mot de passe d'au moins 10 caractères, réinitialisation et session persistante.
 - Créer automatiquement le profil à l'inscription avec nom obligatoire et tranche d'âge facultative; synchroniser le nom modifiable.
+- Présenter l'information sur la recherche collective avant de proposer le consentement facultatif; obtenir une action positive explicite sans case précochée. Ne lancer aucune collecte avant validation juridique du périmètre, de la base applicable et des exigences relatives aux mineures.
 - Ajouter les préférences de langue et d'unités; synchroniser les réglages globaux/par catégorie de notifications selon les règles de création différée. Le thème reste local.
 - Mettre en œuvre la suppression sécurisée du compte couvrant toutes les données personnelles de l'utilisatrice.
 - Fournir la déconnexion manuelle et révoquer les sessions actives lors de la suppression du compte.

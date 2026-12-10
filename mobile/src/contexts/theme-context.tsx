@@ -18,7 +18,7 @@ type ColorScheme = 'light' | 'dark';
 type ThemeContextValue = {
   preference: ThemePreference;
   colorScheme: ColorScheme;
-  colors: typeof Colors.light;
+  colors: typeof Colors.light | typeof Colors.dark;
   isLoaded: boolean;
   setPreference: (preference: ThemePreference) => void;
 };

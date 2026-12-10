@@ -12,6 +12,10 @@ import { ArtemisThemeProvider, useAppTheme } from '@/contexts/theme-context';
 
 SplashScreen.preventAutoHideAsync();
 
+export const unstable_settings = {
+  anchor: '(tabs)',
+};
+
 function RootNavigator() {
   const { colorScheme, isLoaded } = useAppTheme();
 
@@ -28,7 +32,6 @@ function RootNavigator() {
       <AnimatedSplashOverlay />
 
       <Stack
-        initialRouteName="(tabs)"
         screenOptions={{
           headerShown: false,
         }}
