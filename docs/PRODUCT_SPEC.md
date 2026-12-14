@@ -22,6 +22,8 @@ Exigences confirmées :
 - Nom d'affichage obligatoire. L'inscription est réservée aux personnes de 14 ans et plus, avec déclaration obligatoire du respect de cet âge minimum.
 - La tranche d'âge du profil est facultative et modifiable : 14–17, 18–24, 25–34, 35–44, 45–54 ou 55+. Aucun âge exact ni date de naissance n'est demandé ou enregistré.
 - Un profil unique est créé automatiquement à l'inscription. Le nom d'affichage est obligatoire et peut être modifié à tout moment; ses modifications sont synchronisées entre les appareils.
+- Le profil `public.profiles` est associé univoquement au compte Auth : `profiles.id` est identique à `auth.users.id`. Il contient `display_name`, `age_band`, `language`, `units`, l'horodatage d'attestation de l'âge minimum et la version du texte d'attestation présenté.
+- Le client peut modifier uniquement `display_name`, `age_band`, `language` et `units`. L'identifiant et les champs d'attestation sont contrôlés par le processus serveur d'inscription et ne sont pas modifiables par le client.
 - Mot de passe d'au moins 10 caractères.
 - Réinitialisation du mot de passe et session persistante.
 - Déconnexion manuelle disponible en V1.
@@ -31,6 +33,13 @@ Exigences confirmées :
 - Suppression sécurisée du compte.
 
 Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités techniques et de sécurité de son intégration ne sont pas détaillées par les exigences fournies.
+
+### Accès et création du profil
+
+- Une utilisatrice authentifiée peut lire et modifier uniquement son propre profil, et uniquement les quatre champs client autorisés ci-dessus. `anon`, les autres comptes et les administrateurs n'ont aucun accès aux profils.
+- Le client ne peut ni créer ni supprimer directement un profil, modifier son identifiant ou modifier les champs d'attestation. La suppression du profil ne peut intervenir que dans le processus déjà défini de suppression complète du compte.
+- Un mécanisme serveur de confiance crée automatiquement `public.profiles` lors de l'inscription Supabase Auth. La création du compte Auth et du profil est atomique : si le profil ne peut pas être créé, l'inscription échoue proprement et le compte Auth n'est pas laissé créé seul. Le client ne peut créer un profil pour un autre compte.
+- RLS limite l'accès à la ligne du compte authentifié; les `GRANT` SQL par colonne limitent les mises à jour aux quatre champs autorisés. Aucun `UPDATE` global de table n'est accordé au client. Les accès non explicitement autorisés sont refusés par défaut.
 
 ### Suppression de compte
 
@@ -57,12 +66,12 @@ Le fournisseur retenu pour l'approche cloud-first est Supabase. Les modalités t
 
 La gestion des appareils connectés et l'authentification à deux facteurs (2FA) sont hors V1 et prévues en V2.
 
-À CONFIRMER : champs modifiables du profil au-delà du nom d'affichage et de la tranche d'âge; persistance éventuelle de la déclaration d'âge minimum; options de thème au-delà de celles déjà visibles dans le prototype; détails de la persistance et du renouvellement de session; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée; mécanisme serveur de révocation des sessions à la suppression.
+À CONFIRMER : options de thème au-delà de celles déjà visibles dans le prototype; détails de la persistance et du renouvellement de session; critères déclenchant une vérification supplémentaire; exigences de récupération si l'adresse courriel n'est pas confirmée; mécanisme serveur de révocation des sessions à la suppression.
 
 ### Conservation, cache local et export
 
 - Les comptes inactifs et leurs données sont conservés indéfiniment; l'inactivité seule ne déclenche pas une suppression.
-- Le cache local conserve les préférences de l'application. Les catalogues partagés sont actualisés régulièrement; la bibliothèque éducative est mise en cache temporairement.
+- Le cache local conserve les préférences de l'application. Les catalogues partagés sont actualisés régulièrement. La bibliothèque est accessible uniquement en ligne et aucun de son contenu n'est stocké hors connexion.
 - Les données personnelles peuvent être mises en cache temporairement pour les besoins de l'application, mais doivent être protégées contre tout accès non autorisé. À la déconnexion, effacer le cache personnel et les jetons de session; conserver les préférences de l'application.
 - L'export des données n'est pas inclus au lancement de la V1; son étude et sa réalisation sont reportées après le lancement.
 
@@ -107,13 +116,23 @@ La gestion des appareils connectés et l'authentification à deux facteurs (2FA)
 
 ## Bibliothèque éducative — exigences V1
 
-- Héberger la bibliothèque dans Supabase afin que son contenu puisse être modifié sans mise à jour de l'application.
-- Chaque article est en français ou en anglais et indique explicitement sa langue.
-- Classer les articles par catégories comprenant cycle, sport, bien-être et nutrition éducative, ainsi que d'autres catégories à définir.
-- Les catégories sont liées à l'article commun; chaque traduction FR/EN est publiée ou dépubliée indépendamment.
-- Les favoris d'articles ne sont pas inclus en V1.
+- Bibliothèque commune, sans contenu personnel, accessible en lecture à tous les comptes authentifiés. `anon` n'y a pas accès. Tous les articles ont la même accessibilité : aucune restriction selon l'âge ou le niveau d'accès.
+- Le contenu se limite aux articles éducatifs sur la nutrition, le cycle menstruel et le bien-être. Les articles sont classés par catégories et peuvent appartenir à plusieurs catégories.
+- Un article unique peut avoir une ou deux versions linguistiques liées (français et anglais). Les versions sont indépendantes et aucune traduction n'est obligatoire. La langue du profil est prioritaire à l'affichage, mais les autres langues restent accessibles. Les filtres permettent français, anglais ou toutes les langues.
+- La recherche porte sur le titre et le contenu. Les articles sont affichés intégralement dans Artemis avec défilement; les dates de publication ou de mise à jour ne sont pas affichées.
+- Le contenu est structuré en blocs de titres, paragraphes, images, liens et listes. Aucun résumé séparé n'est obligatoire.
+- Chaque article comporte obligatoirement des références scientifiques avec titre, auteurs, revue et DOI ou lien lorsque disponibles; les autres métadonnées sont facultatives. Le contenu peut inclure du texte, des images, des illustrations et des liens externes; les vidéos sont exclues. Les images sont téléversées et hébergées par Artemis.
+- Les liens externes s'ouvrent dans un navigateur intégré à Artemis, avec recours au navigateur externe si le lien est incompatible.
+- Le partage utilise la fonction native de partage du téléphone et un lien profond qui ouvre directement l'article dans Artemis. Si la personne n'est pas authentifiée, elle doit s'authentifier ou s'inscrire avant d'accéder au contenu; aucun article n'est publiquement accessible.
+- Aucun signalement d'article par les utilisatrices n'est prévu.
+- L'accès est en ligne uniquement; aucun stockage du contenu de la bibliothèque hors connexion n'est permis.
+- Les favoris d'articles sont exclus de la V1 et envisagés en V2.
+- Aucun historique de versions du contenu n'est conservé.
+- Après l'enregistrement réussi et confirmé par le serveur d'un administrateur autorisé, l'article est immédiatement disponible; aucune étape distincte de publication ou aucun brouillon n'existe.
+- Les modifications sont réservées aux administrateurs vérifiés via `admin_users` et passent exclusivement par des fonctions serveur contrôlées. Toute fonction vérifie l'identité et l'autorisation et applique le moindre privilège; aucun secret privilégié n'est présent dans le client mobile. Les opérations sont journalisées au minimum (administrateur, article, opération, date/heure, éventuellement champs modifiés), sans donnée de santé ni contenu du Journal personnel.
+- La désactivation rend l'article immédiatement inaccessible à tous, y compris dans les historiques et consultations antérieures. Pendant les 30 jours suivant la désactivation, les administrateurs autorisés peuvent consulter son contenu et le réactiver. À J+30, l'article, ses médias et les références techniques devenues inutiles sont supprimés physiquement et définitivement automatiquement, sauf réactivation. Les traces d'audit nécessaires sont conservées.
 
-À CONFIRMER : catégories supplémentaires et règles de classement; format et champs des articles; processus éditorial, sources, validation et rôles autorisés à modifier le contenu.
+À CONFIRMER : schéma physique des articles, versions linguistiques liées, blocs, catégories et références; politique d'accès au stockage des images hébergées par Artemis; runtime et privilèges précis des fonctions administratives; stockage, accès et rétention des traces d'audit; mécanisme technique de purge automatique à J+30; format/domaine des liens profonds et reprise après authentification; implémentation de la recherche et du navigateur intégré avec fallback; modalités de revue éditoriale sans état brouillon et avertissements éventuels.
 
 ## Suggestions et support — paramètres
 
@@ -144,7 +163,8 @@ Les paramètres comportent deux espaces distincts :
 - Humeur : proposer cinq niveaux.
 - Stress et énergie : proposer trois niveaux chacun.
 - Les symptômes proviennent d'un catalogue Artemis partagé, organisé en catégories à codes stables. Chaque symptôme appartient à une seule catégorie. Les catégories ont un libellé français obligatoire et un libellé anglais facultatif; un symptôme doit avoir au moins une traduction française ou anglaise pour être activé. Si la langue choisie manque, afficher l'autre traduction disponible.
-- Une catégorie désactivée rend ses symptômes indisponibles pour les nouvelles saisies; les symptômes désactivés ne sont pas proposés dans les nouvelles saisies. Les entrées historiques restent consultables. Un changement de libellé conserve l'identifiant et actualise l'affichage historique; un changement de signification crée un nouvel identifiant et désactive l'ancien.
+- La lecture des éléments actifs du catalogue est réservée aux utilisatrices authentifiées; `anon` n'y a aucun accès. Les utilisatrices ordinaires ont un accès en lecture seule. La gestion est réservée aux administrateurs autorisés et passe par des opérations serveur contrôlées : création, modification des noms et descriptions en français et en anglais, désactivation et réactivation.
+- Une catégorie désactivée rend ses symptômes indisponibles pour les nouvelles saisies; les symptômes désactivés ne sont pas proposés dans les nouvelles saisies. Les entrées historiques restent consultables. Un changement de libellé conserve l'identifiant et actualise l'affichage historique; un changement de signification crée un nouvel identifiant et désactive l'ancien. Aucun élément du catalogue partagé n'est supprimé physiquement en V1.
 - Le catalogue distingue « Changements d'appétit », « Envies alimentaires » et « Perte d'appétit » comme trois symptômes distincts.
 - Chaque symptôme enregistré doit avoir une intensité : légère, modérée ou forte.
 - Les symptômes liés au sport et à la récupération appartiennent au même catalogue.
@@ -192,8 +212,9 @@ Prévoir une architecture qui pourra accueillir éventuellement des photos et de
 ### Catalogue commun et personnel des sports
 
 - Le catalogue commun est administré par Artemis. Les catégories sont prédéfinies, traduites en français et éventuellement en anglais; chaque sport appartient à exactement une catégorie. Français obligatoire pour activer une catégorie ou un sport; l'anglais est facultatif. En l'absence de la traduction choisie, afficher l'autre traduction.
-- Seuls les administrateurs autorisés peuvent créer, renommer, activer ou désactiver catégories, sports communs et synonymes validés. Les utilisatrices peuvent lire le catalogue commun, mais ne peuvent pas le modifier.
+- La lecture des éléments actifs du catalogue est réservée aux utilisatrices authentifiées; `anon` n'y a aucun accès. Les utilisatrices ordinaires ont un accès en lecture seule. Seuls les administrateurs autorisés peuvent créer ou modifier les noms et descriptions en français et en anglais, ainsi qu'activer, désactiver ou réactiver catégories, sports communs et synonymes validés; ces opérations passent par des fonctions serveur contrôlées.
 - Les identifiants des sports communs sont des UUID stables. Un renommage conserve l'identifiant et actualise le nom affiché dans les entraînements historiques. Un changement majeur de nature crée un nouvel identifiant et désactive l'ancien. La désactivation conserve les entraînements et statistiques historiques.
+- Aucun élément d'un catalogue partagé n'est supprimé physiquement en V1; le délai de récupération de 30 jours des sports personnels ne s'applique pas aux catalogues partagés.
 - Un sport commun est proposé à un nouvel entraînement uniquement si le sport et sa catégorie sont actifs. Désactiver une catégorie rend indisponibles ses sports communs seulement; les sports personnels qui utilisent cette catégorie restent disponibles. Réactiver une catégorie ne réactive pas les sports communs désactivés individuellement.
 - Les sports communs sont regroupés par catégorie et triés alphabétiquement. Les sports personnels apparaissent dans une section distincte et sont également triés alphabétiquement. La recherche est par sous-chaîne, insensible à la casse et aux accents; elle couvre les traductions communes française et anglaise, les synonymes validés et le nom des sports personnels. Les sports similaires peuvent rester distincts; aucune correspondance approximative ni IA n'est utilisée. Les favoris sont reportés en V2.
 - Chaque sport personnel possède son propre UUID et appartient exclusivement à son utilisatrice. Elle le nomme et choisit une catégorie parmi les catégories communes; elle peut ensuite modifier son nom et sa catégorie. Ce catalogue est synchronisé avec son compte et n'est jamais partagé avec d'autres utilisatrices.
@@ -388,7 +409,7 @@ Chaque sous-partie n'affiche que les indicateurs, graphiques et observations per
 - Présenter les observations et estimations comme telles; ne pas suggérer diagnostic, traitement, contraception ou prédiction garantie.
 - Donner à l'utilisatrice le contrôle de ses données sensibles et limiter collecte et exposition au nécessaire.
 - La nutrition en V1 reste éducative; aucune recommandation nutritionnelle personnalisée ou fonction médicale n'est spécifiée.
-- Distinguer les contenus éducatifs des conseils médicaux personnalisés. Sources, revue éditoriale, avertissements et parcours de soins : **À CONFIRMER**.
+- Distinguer les contenus éducatifs des conseils médicaux personnalisés. Sources scientifiques et références bibliographiques sont obligatoires pour la bibliothèque; revue éditoriale, avertissements et parcours de soins : **À CONFIRMER**.
 - Marchés, accessibilité, critères d'inclusion et exigences réglementaires : **À CONFIRMER**.
 
 ## Points produit et techniques à confirmer

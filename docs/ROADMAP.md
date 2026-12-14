@@ -28,7 +28,7 @@ La mise en production exige les critères d'acceptation de la Phase 9, les contr
 Les principales décisions fonctionnelles et le modèle logique V1 sont consolidés. Cette phase reste à réaliser avant toute persistance métier; elle ne rouvre pas les décisions validées.
 
 - Produire le schéma physique PostgreSQL/Supabase et ses migrations versionnées à partir du modèle logique approuvé. Traduire les invariants de profil, bilans/symptômes, Journal, sports, entraînements, préférences, consentement de recherche et historique en clés, contraintes, index et opérations transactionnelles.
-- Définir les `GRANT`/RLS par rôle, table, opération et relation; appliquer le refus par défaut, `user_id` explicite et l'intégrité de propriété. Détailler les droits limités des catalogues communs et la fonction sécurisée de vérification via `admin_users`.
+- Définir les `GRANT`/RLS par rôle, table, opération et relation; appliquer le refus par défaut, `user_id` explicite et l'intégrité de propriété. Pour les catalogues partagés, appliquer les décisions validées : lecture des seuls éléments actifs par les comptes authentifiés, refus pour `anon`, lecture seule pour les utilisateurs ordinaires, mutations admin via fonctions serveur contrôlées et vérifiées avec `admin_users`, aucun DELETE physique en V1 et audit minimal sans données de santé ni du Journal.
 - Concevoir l'orchestration serveur de suppression de compte selon les décisions validées : blocage immédiat, reprises idempotentes jusqu'à purge complète et registre externe minimal indépendant de la base restaurable. Définir les détails physiques/opérationnels encore ouverts, sans rouvrir ces exigences. Finaliser aussi l'attribution transactionnelle des sports personnels, la purge/tombstones/snapshots, les imports santé et les rappels sportifs idempotents.
 - Définir l'idempotence et la réconciliation des requêtes en ligne interrompues, la résolution des conflits et la protection du cache; aucune mutation hors ligne ni file d'attente.
 - Prototyper les capacités iOS/Android d'import Apple Health/Health Connect et confirmer les champs, identifiants source, déduplication et permissions sans assumer de capacités non vérifiées.
@@ -54,16 +54,20 @@ Les principales décisions fonctionnelles et le modèle logique V1 sont consolid
 
 **Dépend de :** fondations Supabase Auth, données privées et RLS de la Phase 2.
 
+- Avant de commencer les migrations : terminer la matrice RLS des autres domaines et vérifier l'environnement Supabase local de développement.
 - Implémenter inscription par courriel/mot de passe, confirmation obligatoire du courriel, mot de passe d'au moins 10 caractères, réinitialisation et session persistante.
-- Créer automatiquement le profil à l'inscription avec nom obligatoire et tranche d'âge facultative; synchroniser le nom modifiable.
+- Dans la première migration Auth + profil, créer `public.profiles` avec `id = auth.users.id`; créer le profil par mécanisme serveur de confiance, atomiquement avec l'inscription, et faire échouer proprement l'inscription si cette création échoue.
+- Permettre au client de lire et modifier uniquement son profil, avec `GRANT UPDATE` par colonne limité à `display_name`, `age_band`, `language` et `units`; interdire au client INSERT/DELETE, la modification de l'identifiant et des champs d'attestation. RLS isole la ligne; `anon`, les autres comptes et `admin` n'ont aucun accès aux profils.
+- Enregistrer l'attestation de l'âge minimum et la version du texte présenté dans des champs contrôlés par le serveur. Le choix technique du mécanisme de création atomique reste à concevoir.
+- Couvrir les huit tests d'acceptation de la première migration décrits dans [`DECISIONS.md`](DECISIONS.md), avec au moins deux comptes synthétiques.
 - Présenter l'information sur la recherche collective avant de proposer le consentement facultatif; obtenir une action positive explicite sans case précochée. Ne lancer aucune collecte avant validation juridique du périmètre, de la base applicable et des exigences relatives aux mineures.
-- Ajouter les préférences de langue et d'unités; synchroniser les réglages globaux/par catégorie de notifications selon les règles de création différée. Le thème reste local.
+- Synchroniser les réglages globaux/par catégorie de notifications selon les règles de création différée; la langue et les unités sont dans le profil. Le thème reste local.
 - Mettre en œuvre la suppression sécurisée du compte couvrant toutes les données personnelles de l'utilisatrice.
 - Fournir la déconnexion manuelle et révoquer les sessions actives lors de la suppression du compte.
 
 La gestion des appareils connectés et la 2FA ne sont pas incluses en V1; elles sont prévues en V2.
 
-**À CONFIRMER :** détails physiques des champs système du profil, persistance/renouvellement de session, orchestrateur serveur de suppression et révocation effective des sessions.
+**À CONFIRMER :** types/contraintes physiques des champs du profil et mécanisme SQL précis pour sa création atomique; persistance/renouvellement de session, orchestrateur serveur de suppression et révocation effective des sessions.
 
 ## Phase 4 — Cycle, bilans quotidiens et symptômes
 
@@ -74,7 +78,7 @@ La gestion des appareils connectés et la 2FA ne sont pas incluses en V1; elles 
 - Garantir par transaction l'unicité `(user_id, local_date)`, le verrouillage des écritures d'une même utilisatrice, les révisions ligne/champ/globales, la fusion des champs distincts, le signalement des conflits et la revalidation d'un aperçu rétroactif devenu obsolète.
 - Recalculer immédiatement les résultats dérivés concernés après une correction rétroactive confirmée; ne créer aucune table de périodes, épisodes, cycles, phases ou prévisions faisant autorité.
 - Ajouter le bilan progressif pour sommeil (durée), humeur, stress, énergie et saignement; toute donnée non renseignée reste inconnue. Aucun bouton de suppression complète du bilan.
-- Mettre en place le catalogue commun des symptômes, les intensités obligatoires, favoris privés et l'état « Aucun symptôme » explicite, distinct de l'inconnu; pas d'état « section terminée ».
+- Mettre en place le catalogue commun des symptômes, les intensités obligatoires, favoris privés et l'état « Aucun symptôme » explicite, distinct de l'inconnu; pas d'état « section terminée ». Le catalogue est lisible uniquement par les comptes authentifiés pour ses éléments actifs; les écritures passent par les fonctions administratives contrôlées, sans suppression physique en V1.
 - Ajouter les phases et estimations fondées sur l'historique individuel, l'affichage de l'incertitude et le cercle lumineux. Ne pas utiliser un cycle universel de 28 jours ni présenter les estimations comme garanties.
 - Masquer les indications de spotting et toute sortie dépendant de critères médicaux ou de seuils non validés; afficher uniquement les résultats dont les règles et la suffisance sont approuvées.
 
@@ -86,7 +90,7 @@ La gestion des appareils connectés et la 2FA ne sont pas incluses en V1; elles 
 
 - Implémenter les entraînements avec référence obligatoire à un sport commun ou personnel, sans sport libre ponctuel; la variante facultative est un texte libre par entraînement.
 - Appliquer les types et validations décidés : instant UTC affiché localement, pas d'activité future, durée strictement positive, distance `NULL` ou strictement positive en mètres et intensité facultative sur cinq niveaux. Les sports personnels héritent de la pertinence de distance de leur catégorie.
-- Créer les catégories, sports, traductions et synonymes communs séparés; ajouter le catalogue personnel privé avec trois slots fixes, désactivation réversible, suppression récupérable 30 jours, réservation du nom, récupération sous condition et purge avec tombstone/snapshot si l'historique le requiert.
+- Créer les catégories, sports, traductions et synonymes communs séparés; rendre les éléments actifs lisibles uniquement aux comptes authentifiés et confier les créations, modifications, désactivations et réactivations aux fonctions serveur contrôlées des administrateurs, avec audit minimal. Aucun élément partagé n'est supprimé physiquement en V1. Ajouter le catalogue personnel privé avec trois slots fixes, désactivation réversible, suppression récupérable 30 jours, réservation du nom, récupération sous condition et purge avec tombstone/snapshot si l'historique le requiert.
 - Garantir en base/transaction les slots, les doublons normalisés et les collisions aux créations/renommages, y compris face aux traductions et synonymes communs.
 - Ajouter les historiques calendrier et liste, filtres, consultation, modification et suppression, ainsi que l'identification de la source.
 - Intégrer Apple Health sur iOS et Health Connect sur Android après autorisation et importer automatiquement toutes les activités compatibles accessibles.
@@ -130,14 +134,23 @@ Le suivi GPS avancé est prévu en V2.
 
 **Dépend de :** fondations Supabase de la Phase 2; compte/RLS pour préférences et retours individuels.
 
-- Héberger la bibliothèque dans Supabase, avec articles français/anglais dont la langue est indiquée, catégories prévues et modification sans mise à jour de l'application.
-- Garder la nutrition en V1 éducative uniquement; ne pas ajouter de favoris d'articles en V1.
+- Héberger une bibliothèque commune dans Supabase, consultable en ligne par tout compte authentifié, sans accès `anon`, personnalisation, restriction d'âge ou niveau d'accès.
+- Implémenter les articles éducatifs limités à la nutrition, au cycle menstruel et au bien-être, classés dans une ou plusieurs catégories. Un article unique porte une ou deux versions linguistiques liées (FR/EN), indépendantes et sans traduction requise; prioriser la langue du profil tout en donnant accès aux autres langues, avec filtres FR/EN/toutes.
+- Structurer le contenu en blocs de titres, paragraphes, images, liens et listes, sans résumé séparé obligatoire. Afficher l'article intégral avec défilement et rechercher dans le titre et le contenu. Ajouter les références scientifiques obligatoires (titre, auteurs, revue et DOI/lien lorsque disponibles; autres métadonnées facultatives), sans afficher les dates de publication/mise à jour.
+- Accepter les images et illustrations téléversées et hébergées par Artemis, le texte et les liens externes; pas de vidéos. Ouvrir les liens externes dans un navigateur intégré Artemis, avec fallback au navigateur externe si incompatible. Ne jamais stocker de contenu de bibliothèque hors connexion.
+- Partager via la fonction native du téléphone et un lien profond ouvrant directement l'article dans Artemis; exiger l'authentification/l'inscription si nécessaire et ne fournir aucun accès public.
+- Réserver les changements aux fonctions serveur contrôlées d'administrateurs vérifiés par `admin_users`; vérifier identité et autorisation, appliquer le moindre privilège, journaliser les opérations sans données de santé ni Journal et ne placer aucun secret privilégié dans le mobile. Rendre l'article disponible immédiatement après confirmation de l'enregistrement administrateur; aucun brouillon ni historique de versions.
+- À la désactivation, retirer immédiatement l'article de l'accès de tous, y compris historiques/consultations. Permettre aux administrateurs autorisés de consulter/réactiver l'article pendant 30 jours, puis purger automatiquement à J+30 l'article, ses médias et références techniques devenues inutiles, sauf réactivation. Conserver les traces d'audit nécessaires.
+- Exclure les favoris de la V1 (envisagés en V2) et ne proposer aucun signalement d'article.
+- Valider avec des comptes synthétiques le refus d'accès `anon`, la lecture authentifiée sans restriction d'âge/niveau, les filtres/recherche, l'absence de cache hors ligne, l'accès immédiat après désactivation, la fenêtre de réactivation et la purge automatique; vérifier aussi l'audit minimal.
 - Ajouter dans les paramètres les espaces Suggestions et Support; séparer leurs retours des données de santé.
 - Implémenter quatre catégories activées par défaut et l'interrupteur général indépendant; synchroniser les réglages en ne créant leur ligne qu'à la première modification.
 - Appliquer les règles horaires validées : bilan à 20 h par défaut et seulement sans donnée renseignée/modifiée; règles estimées jusqu'à trois rappels J-1 à J-10, défaut un à J-3 10 h; insights pertinents au plus un par jour; rappels sportifs selon la Phase 5.
 - Respecter langue et fuseau locaux, permission système, contenu explicite, aucun mode discret ni boîte de réception interne.
 
-**À CONFIRMER :** zéro rappel de règles autorisé ou non, textes exacts, comportement d'interface après refus/révocation système, changement d'heure/fuseau, catégories et processus éditorial, collecte/réponse/conservation des retours et adresse de support.
+**À CONFIRMER :** zéro rappel de règles autorisé ou non, textes exacts, comportement d'interface après refus/révocation système, changement d'heure/fuseau, processus de revue éditoriale sans état brouillon, choix physiques et techniques pour citations/médias/recherche, purge automatique et réactivation concurrente, audit (stockage, accès, rétention), collecte/réponse/conservation des retours et adresse de support.
+
+**Séquençage technique proposé (sans décision produit nouvelle) :** un premier lot d'interface de consultation/recherche/lecture peut utiliser des fixtures synthétiques locales et ne bloque pas sur Supabase, les téléversements, l'administration ou la purge; choisir le point d'entrée de navigation avant d'exposer le parcours dans l'application. Avant le premier lot persistant, arrêter le schéma physique article/versions linguistiques/blocs/catégories/références, l'environnement Supabase local et les règles d'accès Auth/RLS. Les images nécessitent ensuite les décisions de stockage et d'accès; l'administration nécessite le runtime/privilèges serveur et le stockage des audits; les liens profonds nécessitent le format d'URL/domaine et le retour vers l'article après Auth; la purge de production nécessite un ordonnanceur idempotent et la gestion de concurrence réactivation/purge avec conservation de l'audit.
 
 ## Phase 9 — Tests, accessibilité, traductions et bêta
 
